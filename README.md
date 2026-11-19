@@ -4,7 +4,9 @@ A small soft-body driving sandbox in the spirit of BeamNG.drive, written from sc
 Four vehicles, picked with **V**: an angular stainless-steel electric pickup (a Cybertruck-style
 wedge), the Sparrow, a modern compact sport hatchback (unbadged, proportioned after a current
 C-segment five-door), a long-nose semi tractor in a red-and-blue flame livery (unbadged), and a
-black-and-white police SUV with a light bar and siren (**I**).
+black-and-white police SUV with a light bar and siren (**I**). It is one world: an airport on a
+bay, a town with a proving ground, New York City and LaGuardia, strung along one highway by the
+sea. Drive between them or press **M** to teleport.
 Runs natively on macOS (Apple Silicon or Intel).
 
 ## Build & run (macOS)
@@ -31,7 +33,7 @@ xcode-select --install        # once, if you don't have the command line tools
 | X | clear spawned trucks |
 | G | drop the tailgate |
 | V | choose vehicle (←/→, Enter) |
-| M | back to the map menu (Esc there returns to your drive) |
+| M | teleport: pick a place to jump to (Esc to stay put) |
 | J | traffic on / off |
 | L | lighting: dusk / day |
 | F2 | sun shadows + ambient occlusion on / off |
@@ -44,9 +46,9 @@ xcode-select --install        # once, if you don't have the command line tools
 | Z | sound on / off |
 | I | lights and siren on / off (police SUV) |
 | U | rebuild every knocked-down building (clears the rubble; anything parked on it is moved out) |
-| Tab | Airport map: fly the airliner on the runway, then the helicopter on the pad, then back to the car |
+| Tab | fly the airliner on the airport's runway, then the helicopter on its pad, then back to the car |
 
-Flying the airliner (first **Tab** on the Airport map):
+Flying the airliner (first **Tab**):
 
 | Key | Action |
 |---|---|
@@ -80,33 +82,41 @@ out in the air (**Tab**) and it slows to a hover and lets itself down. Keep the 
 that touches the ground, a wall, a tree or a vehicle shatters the rotor, and losing the tail rotor
 sends it spinning.
 
-The game opens on a two-second title card (any key skips it), then asks you to pick a map: **The
-Town**, **New York City** or **The Airport**, each shown with an aerial view. Choose with ←/→ and
-Enter, the number keys, or a click. The game starts on a dry, sunny day; **L** and **O** change the
-lighting and weather. **M** brings the menu back at any time. The pictures are frames
-from the game itself and live in `assets/`; without them the screens fall back to a plain backdrop.
+It is all one world. The places sit side by side along one long highway that runs east-west
+through all of them, with the sea along the north. From west to east: **the airport** on its bay,
+**the town** with the proving ground, **New York City**, and **LaGuardia** by the water. Wooded
+hills lie between them, and you can drive from one end to the other (about 5 km).
+
+The game opens on a two-second title card (any key skips it), then asks where to start: **The
+Town**, **New York City**, **The Airport** or **LaGuardia**, each shown with an aerial view. Choose
+with ←/→ and Enter, the number keys, or a click. The game starts on a dry, sunny day; **L** and
+**O** change the lighting and weather. **M** opens the teleport menu at any time. It has a strip map
+of the world and eleven places to jump to, including both ends of each town, the airport's runway
+and causeway, LaGuardia's runways and a stretch of open highway. Pick one with the arrows and
+Enter, or its number. **R** puts you back at the last place you started or teleported to. The
+pictures are frames from the game itself and live in `assets/`; without them the screens fall back
+to a plain backdrop.
 
 Damage costs power. Up to 15% damage a car drives as new; beyond that the engine fades (about 70%
 of its pull at 30% damage, 30% at 50%), and past 70% it is dead and the car only rolls. The HUD shows
 the engine's remaining power under the damage bar. **Q** or **R** gives you a fresh car.
 
-All three maps share the proving ground: a launch ramp straight ahead, a
+The town has the proving ground: a launch ramp straight ahead, a
 crash-test wall behind you, concrete pillars, a warehouse district off a service road to the right,
 and forest on the hills past ~100 m. Saplings and young trees snap when you hit them; mature
 trunks stop you dead. Street lamps and traffic-signal posts are solid too: a slow car is stopped by one, a fast or heavy one
-shears it off, and it goes dark and falls where it was hit. Every building on every map can be knocked down: hard hits punch holes in
+shears it off, and it goes dark and falls where it was hit. Every building in the world can be knocked down: hard hits punch holes in
 the walls and throw out masonry, and once a building has taken enough it collapses into a rubble
 pile you can drive over. A fast car takes out a house, a semi gets through warehouses and
 apartment blocks, and the towers, hangars and terminal take several big hits (or the airliner).
 Press **U** to stand them all back up.
 
-The duck hunt is optional: tick **Find the ducks!** on the map menu (or press F there) to switch it
-on; it is off by default. With it on, each map hides 24 small rubber ducks: tucked behind buildings, at the foot of trees, out in the
+The duck hunt is optional: tick **Find the ducks!** on the start menu (or press F there) to switch it
+on; it is off by default. With it on, 40 small rubber ducks are hidden, ten in each place: tucked behind buildings, at the foot of trees, out in the
 fields and forest, and a few on low flat roofs (knock the building down and the duck comes down
-with it, or land the helicopter on the roof). At the airport two are afloat in the bay. Get within
+with it, or land the helicopter on the roof). By each airport, two are afloat. Get within
 a few metres of one in whatever you are driving or flying and a prompt comes up: press **Y** to
-collect it. The count shows at the top of the screen, and ducks you have collected stay collected
-when you switch maps.
+collect it. The count shows at the top of the screen.
 
 - **The Town**: two small towns up the cross road to the left (+z), with avenues, side streets and
   pavements: houses, shops, apartment blocks, a couple of towers and warehouses, with saplings
@@ -117,14 +127,14 @@ when you switch maps.
   pedestrian plaza. Animated LED billboards cover the facades around the square: original abstract
   content (tickers, video walls, colour-cycling spots), no real brands. They spill coloured light
   onto the street and smear across the wet road. There are zebra crossings, lane lines, street
-  lamps and yellow cabs parked on 7th Avenue. The washboard moves south of the highway.
-  Around that core the same grid of avenues and cross streets carries on to the edge of the map,
+  lamps and yellow cabs parked on 7th Avenue.
+  Around that core the same grid of avenues and cross streets carries on to the edge of the city,
   about 290 buildings in all with towers up to 190 m, so every street ends in more city instead of
   forest. Tall buildings step back as they rise and carry cornices, mechanical floors, masts with
   warning lights or timber water tanks. Pavements are 3 m wide with kerbs, street trees, hydrants,
   litter bins, newspaper boxes, mailboxes, parking signs and subway entrances with globe lamps.
   Orange-and-white steam stacks and manholes breathe steam. The furniture is scenery: it doesn't
-  collide. South of the highway is still the proving ground.
+  collide. South of the highway are a warehouse district and wooded hills.
 - **The Airport**: you start on the access road heading north toward a glass terminal, with a
   departures forecourt under a canopy, taxis at the kerb, and two car parks. Past the terminal,
   airliners sit nose-in at five gates with jet bridges, a control tower glows over the apron, and
@@ -135,13 +145,27 @@ when you switch maps.
   touchdown bars, numbers, edge and threshold lights and approach lights. A blue-lit taxiway runs
   alongside. Across the runway from the terminal is the north apron. Four more hangars and a row
   of service buildings face the runway from it: two cargo sheds, the fire station and an office
-  block. Three taxiway crossings over the runway connect it to the south side. The bay lies north and east of the field. To the south and west the land rises into
-  coastal hills. The map reaches 6 km from the field in every direction, so there is room to fly.
-  The land stands clear of sea level everywhere, so the only water is the bay. Out past the field
-  the hills are wooded with oaks and umbrella pines, and winding roads lead to hill villages with
-  tiled roofs. That outlying scenery (woods, villages, roads) is for the view: it is not solid.
+  block. Three taxiway crossings over the runway connect it to the south side. The bay lies north
+  of the field; east of it the bay reaches down into an inlet that the runway crosses on its
+  causeway, with the highway running along the inlet's south shore toward the town. The pines by
+  this warm stretch of coast are umbrella pines.
   An airliner waits lined up on runway 09: press **Tab** to fly it, and **Tab** again to fly the
-  helicopter (see above). The parked aircraft are soft bodies and the buildings are solid. The field is graded flat, and this map has no washboard.
+  helicopter (see above). The parked aircraft are soft bodies and the buildings are solid.
+- **LaGuardia**: laid out after New York's LaGuardia Airport, turned 45° so its two runways run
+  along the axes. Runway 13/31 runs along the north shore and out onto a pier in the bay. Runway
+  4/22 crosses it near its east end and runs 450 m out over the water on a long pier. Terminal B,
+  a 400 m glass hall, has two glass concourses with airliners at the gates and jet bridges.
+  Terminal C stands to the east with its own concourse, and the control tower (68 m) stands
+  between them. On the west shore, where Bowery Bay cuts in, is the round Marine Air Terminal,
+  buff brick with a blue-and-gold frieze and a dome. There are two hangars and a cargo shed, three
+  car parks full of cars, taxiways with holding lines and lead-in lines, airfield lights, and cabs
+  and a Port Authority police SUV at the Terminal B kerb. Flushing Bay is open water to the east.
+  The highway is the parkway along the south. Across it are a few streets of Queens: houses, shops
+  and apartment blocks.
+- **Between them**, the highway runs through open, wooded, rolling country, and big hills rise to
+  the south. Far out, the hills are wooded with oaks and pines, and winding roads lead to
+  villages with tiled roofs. That outlying scenery (woods, villages, roads) is for the view: it is
+  not solid.
 
 ## How it works
 
@@ -194,15 +218,18 @@ when you switch maps.
   (up to ~10°, counter-steering at low speed) and a handbrake for drifting.
 - **Collisions**: nodes collide with the terrain (heightfield) and boxes with friction.
   Truck-to-truck contact uses node spheres, checking only nodes inside the overlapping bounding boxes.
-- **Traffic** (`src/traffic.c`): each map's streets form a grid of junctions. Signals alternate
+- **Traffic** (`src/traffic.c`): each place's streets form a grid of junctions. Signals alternate
   between the two axes, with 2.5 s of all-red clearance and offsets staggered between junctions.
   About 8 AI cars drive the grid on the same soft-body physics as the player. They stay in the
   right-hand lane, follow curved paths through junctions (swinging wide on right turns, and turning
   left only where nothing else goes), and slow for corners. They stop for red, and for yellow when
   they can stop comfortably, and keep a gap to whatever is ahead, the player included. Wrecked,
   flipped, off-route or deadlocked cars respawn out of sight. At the airport the landside roads
-  are unsignalised, and cars just loop around the terminal. The highway past the ramp and
-  through the crash wall is left out of the routes.
+  are unsignalised, and cars just loop around the terminal; at LaGuardia they loop the parkway,
+  the access roads and the frontage road. The highway past the ramp and through the crash wall is
+  left out of the routes. Traffic lights stand in every place that has them, but the AI cars drive
+  only where you are: cross into another place and the traffic (and any police chase) is dealt
+  again there, out of sight.
 - **Police**: one traffic car in six is a patrol SUV. Hit another car and you are told to stay at
   the scene: wait 12 s and you are free to go, but drive more than 30 m away (or hit a patrol car)
   and it is a hit-and-run. Every patrol car then switches on its lights and siren, ignores the
@@ -217,7 +244,7 @@ when you switch maps.
   beam runs at the integrator's stiffness limit for its node masses, so the airframe carries its own
   weight (the tail droops a few centimetres) but dents, bends and yields where you hit it.
   Car nodes collide with the airframe's skin triangles as well as its nodes, so nothing slips
-  through the gaps of the coarse structure. An airframe settles when the map loads, sleeps at zero
+  through the gaps of the coarse structure. An airframe settles when the world is built, sleeps at zero
   cost, and wakes when a car comes within a metre. The beam view (**B**) shows its structure.
 - **Flight**: the airliner flies the way BeamNG's aircraft do. There is no rigid-body flight model,
   only forces on nodes. Each lifting surface (three panels per wing, the centre section, both
@@ -252,12 +279,18 @@ when you switch maps.
   In the bay, drag rises with speed, so water stops a fast node almost dead: a dive tears the
   airframe apart in spray, while a gentle ditching leaves it whole and afloat. Flames go out
   under water.
-- **The bay and far terrain**: outside the detailed 600 m square the airport map adds fine terrain
-  along the causeway and one coarse sheet out to 6 km. The sea is a flat sheet shaded with rippling
-  normals, a Fresnel reflection of the sky and sun glitter.
-- **Maps**: `world_init(world, map)` builds the shared proving ground plus that map's own streets,
-  buildings and landmarks. Road tables, the dirt washboard's location, Broadway and the city's
-  extent all belong to the map, and the terrain asks the current map for them.
+- **The sea and far terrain**: the ground near each place and along the highway is meshed at 2 m
+  in 300 m chunks (each also has a 10 m version for drawing far away). One coarse 50 m sheet covers
+  everything out to 6 km and ducks under the fine chunks. The sea is drawn only where there is sea,
+  as a flat sheet shaded with rippling normals, a Fresnel reflection of the sky and sun glitter.
+- **Regions**: the world is a table of regions (`Region` in `physics.h`), each one of the
+  original maps placed at an offset along the highway. `world_init` builds each in its own frame,
+  in turn, as it always was (and from its own seed, so each comes out the same). The builders'
+  `add_building` and friends move what they make into the world. At run time the terrain, the
+  coast, the roads and the traffic grids look up the region a point falls in and work in that
+  region's frame. The renderer does the same for its street dressing: `mb_push` shifts each
+  region builder's vertices into place. The world is built once per run (then copied), and the
+  collision grid covers the whole strip.
 - **World**: the towns are generated from a fixed seed: lots are laid out along each block's
   street edges, then yards and the forest are filled in. Areas the headless test drives
   through are kept clear. Buildings collide as boxes; trees collide as trunk cylinders. A node

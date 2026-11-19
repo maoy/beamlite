@@ -14,10 +14,12 @@
 
 enum { LIGHT_RED, LIGHT_YELLOW, LIGHT_GREEN };
 
-// Set up the junction grid for the world's map and spawn up to `count` AI cars into the car slots
-// from w->ncars upward (w->ncars grows). Call after the map's own cars are placed.
-void traffic_set_map(int map);                      // junction grid only (signals exist from here on)
+// Every region has its own junction grid (and, in the town and New York, its traffic signals). The AI
+// cars drive one region at a time: traffic_init spawns up to `count` of them into the car slots from
+// w->ncars upward (w->ncars grows), in the region around `avoid` (the player), or the nearest one.
+void traffic_set_map(int map);                      // (kept for callers that think in maps: same as its region)
 void traffic_init(World *w, int count, V3 avoid);
+int traffic_region(void);                           // the region the AI cars are driving in, or -1
 void traffic_clear(World *w);                       // remove all AI cars (frees their slots at the top)
 void traffic_forget_slot(int slot);                 // a slot was reused for something else
 int traffic_is_ai(int slot);

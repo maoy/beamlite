@@ -215,9 +215,12 @@ int main(int argc, char **argv) {
             }
         }
     }
-    for (int m = 0; m < MAP_COUNT; m++) {   // Traffic: 8 AI cars drive the junction grid for 90 s.
+    for (int r = 0; r < NREGIONS; r++) {   // Traffic: 8 AI cars drive each region's junction grid for 90 s.
+        const Region *R = region_get(r);
+        int m = R->map;
         world_init(&W, m); W.ncars = 1;
-        car_build(&W.cars[0], v3(-30, CAR_SPAWN_H, -60), 0, v3(1, 0, 0));    // player parked out of the way
+        float px = R->ox - 30, pz = R->oz - 60;
+        car_build(&W.cars[0], v3(px, terrain_height(px, pz) + CAR_SPAWN_H, pz), 0, v3(1, 0, 0));    // player parked out of the way
         W.cars[0].ctl = (Controls){0, 1, 0, 1};
         traffic_init(&W, 8, W.cars[0].pos);
         float dist[MAX_CARS] = {0}, stopped = 0, samples = 0;
@@ -299,7 +302,7 @@ int main(int argc, char **argv) {
             A->thr = 0.3f; A->pitch = fminf(fmaxf((-0.9f - pitch) * 6.0f, -1), 1);
             world_substep(&W, H);
         }
-        printf("airliner dive into the bay: wrecked %d, snapped beams %d, speed now %.1f m/s, lowest point %.1f m, exploded %d\n",
+        printf("airliner steep dive: wrecked %d, snapped beams %d, speed now %.1f m/s, lowest point %.1f m, exploded %d\n",
                A->wrecked, A->nbroken, A->airspeed, A->c.bmin.y, A->c.exploded);
     }
     {   // The helicopter on the pad: spool up, lift off at ~70% collective, settle into a hover, fly
@@ -330,7 +333,7 @@ int main(int argc, char **argv) {
         A->thr = 0.62f;
         for (t = 0; t < (int)(6 * SIM_HZ); t++) world_substep(&W, H);
         for (t = 0; t < (int)(12 * SIM_HZ) && !A->rotorBroken; t++) {
-            float e = atan2f(59 - A->pos.z, 119 - A->pos.x) - atan2f(A->fwd.z, A->fwd.x);
+            float e = atan2f(59 + region_get(REG_AIRPORT)->oz - A->pos.z, 119 + region_get(REG_AIRPORT)->ox - A->pos.x) - atan2f(A->fwd.z, A->fwd.x);
             while (e > 3.14159f) e -= 6.28318f;
             while (e < -3.14159f) e += 6.28318f;
             A->yaw = fminf(fmaxf(e * 2, -1), 1); A->pitch = fabsf(e) < 0.2f ? -0.6f : 0;
@@ -368,14 +371,18 @@ int main(int argc, char **argv) {
         printf("rebuild: %d down, %d rebuilt; mound %.1f m -> %.1f m; standing %d, solid %d; car on the pile moved out %d, damage %.0f%%\n",
                down, n, gm - g0, terrain_height(cx, cz) - g0, !B->collapsed, world_point_solid(&W, v3(cx, B->ground + 1, cz)), !inside, W.cars[0].damage);
     }
-    {   // Rubber ducks: hidden on every map, and found by touching one.
-        for (int m = 0; m < MAP_COUNT; m++) {
+    {   // Rubber ducks: hidden in every region, and found by touching one.
+        for (int r = 0; r < NREGIONS; r++) {
+            int m = region_get(r)->map;
             world_init(&W, m); W.ncars = 1;
-            int roof = 0, water = 0, solid = 0;
-            for (int i = 0; i < W.nduck; i++) { roof += W.duck[i].bld >= 0; water += W.duck[i].water; solid += world_point_solid(&W, vadd(W.duck[i].p, v3(0, 0.2f, 0))); }
+            int roof = 0, water = 0, solid = 0, nd = 0;
+            for (int i = 0; i < W.nduck; i++) {
+                if (region_at(W.duck[i].p.x, W.duck[i].p.z) != r) continue;
+                nd++; roof += W.duck[i].bld >= 0; water += W.duck[i].water; solid += world_point_solid(&W, vadd(W.duck[i].p, v3(0, 0.2f, 0)));
+            }
             int gi = -1;
             for (int i = 0; i < W.nduck && gi < 0; i++) {     // a ground duck with a clear run-up from the west
-                V3 d = W.duck[i].p; int clear = W.duck[i].bld < 0 && !W.duck[i].water;
+                V3 d = W.duck[i].p; int clear = W.duck[i].bld < 0 && !W.duck[i].water && region_at(d.x, d.z) == r;
                 for (float x = -8; x <= 0 && clear; x += 0.5f) for (float dz = -1.2f; dz <= 1.2f; dz += 0.6f) if (world_point_solid(&W, v3(d.x + x, terrain_height(d.x + x, d.z + dz) + 1.0f, d.z + dz))) clear = 0;
                 if (clear) gi = i;
             }
@@ -386,12 +393,12 @@ int main(int argc, char **argv) {
             W.duck[gi].found = got == gi;                   // the player presses Y
             int after = duck_near(&W, &W.cars[0]);
             printf("ducks on %-8s %d (%d on roofs, %d afloat, %d inside something); drove up to #%d: in reach %d (not before %d), gone once collected %d\n",
-                   map_name(m), W.nduck, roof, water, solid, gi, got == gi, before < 0, after != gi);
+                   map_name(m), nd, roof, water, solid, gi, got == gi, before < 0, after != gi);
         }
     }
     {   // The generated map: buildings and trees exist and the test routes above are clear of them.
         world_init(&W, MAP_DEFAULT);
-        printf("map: %d buildings, %d trees\n", W.nbld, W.ntree);
+        printf("world: %d buildings, %d trees, %d aircraft, %d ducks\n", W.nbld, W.ntree, W.nplanes, W.nduck);
     }
     snapshot("/tmp/tbone_striker.ppm", &W.cars[0]);
     // A damaged car has less drive: the same pickup, full throttle for 5 s from rest, at pinned damage levels.

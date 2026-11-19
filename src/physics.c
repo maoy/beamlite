@@ -50,20 +50,55 @@ static os_unfair_lock treeLock = OS_UNFAIR_LOCK_INIT;
 #endif
 #define BLD_STRENGTH_K 420.0f     // N s of impact per m^2 of (volume^2/3): the one knob for how tough buildings are
 #define BLD_HIT_SPEED 2.5f        // m/s into a wall before a contact counts as damage (resting contact does not)
-static int g_map;                                 // map the world was last built with (terrain depends on it)
-static float wash_z0(void) { return g_map == MAP_NEWYORK ? -150.0f : g_map == MAP_AIRPORT ? 1.0f : 40.0f; }    // (none on the airport)
-static float wash_z1(void) { return g_map == MAP_NEWYORK ? -90.0f : g_map == MAP_AIRPORT ? 0.0f : 140.0f; }
-int dirt_at(float x, float z) { return fabsf(x) < 8.0f && z > wash_z0() && z < wash_z1(); }
+// ---- the regions (see physics.h). While a region is being built, g_map/g_ox/g_oz say which and where:
+// the builders work in its own frame, and add_building and friends put what they make into the world.
+static const Region REGIONS[NREGIONS] = {
+    {MAP_AIRPORT, -2000.0f, 0.0f, -320.0f, 1500.0f, -320.0f, 360.0f, "THE AIRPORT"},
+    {MAP_DEFAULT,     0.0f, 0.0f, -300.0f,  300.0f, -300.0f, 300.0f, "THE TOWN"},
+    {MAP_NEWYORK,   900.0f, 0.0f, -300.0f,  300.0f, -300.0f, 300.0f, "NEW YORK"},
+    {MAP_LGA,      2100.0f, 0.0f, -560.0f,  960.0f, -300.0f, 1100.0f, "LAGUARDIA"},
+};
+#define RX(r) (REGIONS[r].ox)
+static int g_map = MAP_DEFAULT, g_reg = -1;          // the region being built (-1: things between regions)
+static float g_ox, g_oz;
+static int g_box0, g_tree0;                           // the first box and tree it added
+const Region *region_get(int r) { return &REGIONS[r < 0 || r >= NREGIONS ? REG_TOWN : r]; }
+int region_at(float x, float z) {
+    for (int r = 0; r < NREGIONS; r++) {
+        const Region *R = &REGIONS[r];
+        float lx = x - R->ox, lz = z - R->oz;
+        if (lx >= R->x0 && lx <= R->x1 && lz >= R->z0 && lz <= R->z1) return r;
+    }
+    return -1;
+}
+int region_of_map(int map) { for (int r = 0; r < NREGIONS; r++) if (REGIONS[r].map == map) return r; return REG_TOWN; }
 
-// Airport map: the bay. North of the field for its whole width; east of it the shore swings south,
-// and the runway carries on out into the water on a causeway. Returns metres seaward of the nearest
-// shore (negative on land).
+// The washboard dirt section is on the town's cross road, north of the highway.
+int dirt_at(float x, float z) { return fabsf(x - RX(REG_TOWN)) < 8.0f && z > 40.0f && z < 140.0f; }
+int in_midtown(float x, float z) { float lx = x - RX(REG_NEWYORK); return z > CITY_Z0 + 1.0f && z < NY_EDGE + 1.0f && fabsf(lx) < NY_EDGE + 1.0f; }
+
+// The coast: the sea lies north of shore_z. By the airport the bay comes right down to the field and,
+// east of it, into an inlet that the runway crosses on a causeway. LaGuardia sits on the water with
+// Bowery Bay cutting in to its west and Flushing Bay open to its east. Elsewhere the coast is well north.
+static float shore_z(float x) {
+    float ax = x - RX(REG_AIRPORT), lx = x - RX(REG_LGA);
+    float far = 640.0f + 30.0f * sinf(x * 0.0021f + 0.7f);
+    float ap = 252.0f + 40.0f * smooth01(340.0f, 270.0f, ax) - 190.0f * smooth01(300.0f, 420.0f, ax);
+    float s = lerpf(ap, far, smooth01(1380.0f, 1650.0f, ax));
+    float lg = 560.0f - 340.0f * smooth01(-780.0f, -700.0f, lx) * smooth01(-500.0f, -560.0f, lx);   // Bowery Bay
+    lg = lerpf(lg, 90.0f, smooth01(650.0f, 790.0f, lx));                                             // Flushing Bay
+    s = lerpf(s, lg, smooth01(-1000.0f, -880.0f, lx));
+    return s + 14.0f * sinf(ax * 0.013f) + 5.0f * sinf(ax * 0.041f + 1.0f);
+}
+// Metres seaward of the shore (negative on land). Causeways and piers carry runways out over the water.
 float sea_dist(float x, float z) {
-    if (g_map != MAP_AIRPORT) return -1e9f;
-    float shore = 252.0f + 40.0f * smooth01(340.0f, 270.0f, x) - 190.0f * smooth01(300.0f, 420.0f, x) + 14.0f * sinf(x * 0.013f) + 5.0f * sinf(x * 0.041f + 1.0f);
-    float ds = z - shore;
-    float dc = fmaxf(x - (AP_RWY_X1 + 75.0f), fmaxf(116.0f - z, z - 216.0f));   // outside the causeway
-    return fminf(ds, dc);
+    float ds = z - shore_z(x);
+    if (ds < -60.0f) return ds;
+    float ax = x - RX(REG_AIRPORT), lx = x - RX(REG_LGA);
+    float dc = fmaxf(fmaxf(ax - (AP_RWY_X1 + 75.0f), -ax - 400.0f), fmaxf(116.0f - z, z - 216.0f));   // the airport's causeway
+    float p1 = fmaxf(fmaxf(lx - (LG_R1_X1 + 12.0f), (LG_R1_X0 - 60.0f) - lx), fmaxf((LG_R1_Z0 - 16.0f) - z, z - (LG_R1_Z1 + 16.0f)));   // LaGuardia's piers
+    float p2 = fmaxf(fmaxf((LG_R2_X0 - 16.0f) - lx, lx - (LG_R2_X1 + 16.0f)), fmaxf(z - (LG_R2_Z1 + 12.0f), LG_R2_Z0 - z));
+    return fminf(ds, fminf(dc, fminf(p1, p2)));
 }
 
 // ---- rubble mounds: a collapsed building leaves a pile that is part of the ground (wheels drive up it,
@@ -102,44 +137,57 @@ float building_mound(const World *w, int b, float x, float z) {
     return mound_at(&m, x, z);
 }
 
-static float terrain_base(float x, float z) {
-    float r = sqrtf(x * x + z * z);
-    float hills = smooth01(90.0f, 170.0f, r);
-    if (g_map == MAP_NEWYORK) hills *= 1.0f - smooth01(-45.0f, -12.0f, z);     // the city is built on the flat
-    float far = 0.0f;
-    if (g_map == MAP_AIRPORT) {
+// 1 where the hills roll, 0 where a region's ground is graded flat.
+static float region_flat(int r, float x, float z) {
+    const Region *R = &REGIONS[r];
+    float lx = x - R->ox, lz = z - R->oz;
+    if (lx < R->x0 - 200.0f || lx > R->x1 + 200.0f || lz < R->z0 - 200.0f || lz > R->z1 + 200.0f) return 1.0f;
+    float k = smooth01(90.0f, 170.0f, sqrtf(lx * lx + lz * lz));
+    if (R->map == MAP_NEWYORK) k *= 1.0f - smooth01(-45.0f, -12.0f, lz) * smooth01(360.0f, 320.0f, fabsf(lx)) * smooth01(380.0f, 330.0f, lz);   // the city is built on the flat
+    else if (R->map == MAP_AIRPORT) {
         float d = 1e9f;                                  // distance outside the graded airfield and causeway
-        if (z > -20.0f) d = fmaxf(fmaxf(0.0f, fabsf(x) - 262.0f), fmaxf(0.0f, z - 270.0f));
-        if (x > 200.0f) d = fminf(d, fmaxf(fmaxf(0.0f, x - (AP_RWY_X1 + 70.0f)), fmaxf(0.0f, fmaxf(118.0f - z, z - 214.0f))));
-        if (d < 1e8f) hills *= smooth01(0.0f, 60.0f, d);
-        // Coastal hills well away from the field, for something to fly around.
-        float land = smooth01(5.0f, 280.0f, -sea_dist(x, z));
-        if (r > 600.0f) far = smooth01(600.0f, 2000.0f, r) * smooth01(0.0f, 500.0f, fminf(d, 500.0f)) * land *
-                              (85.0f + 105.0f * sinf(x * 0.0017f + 0.6f) * cosf(z * 0.0013f) + 50.0f * sinf(x * 0.0041f - z * 0.0037f) +
-                               26.0f * sinf(x * 0.0078f + z * 0.0041f) * sinf(z * 0.0069f + 1.1f));
-        // Outside the field the land stands clear of sea level and rolls: no ponds in the hollows.
-        float q = fmaxf(fabsf(x), fabsf(z));
-        far += smooth01(300.0f, 560.0f, q) * smooth01(0.0f, 300.0f, fminf(d, 300.0f)) * land *
-               (17.0f + 11.0f * (1.0f + sinf(x * 0.0060f + 1.0f) * cosf(z * 0.0052f)) + 8.0f * sinf(x * 0.013f - z * 0.011f + 2.0f));
+        if (lz > -20.0f) d = fmaxf(fmaxf(0.0f, fabsf(lx) - 262.0f), fmaxf(0.0f, lz - 270.0f));
+        if (lx > 200.0f) d = fminf(d, fmaxf(fmaxf(0.0f, lx - (AP_RWY_X1 + 70.0f)), fmaxf(0.0f, fmaxf(118.0f - lz, lz - 214.0f))));
+        if (d < 1e8f) k *= smooth01(0.0f, 60.0f, d);
+    } else if (R->map == MAP_LGA) {
+        float d = fmaxf(fmaxf(-520.0f - lx, lx - 900.0f), fmaxf(-20.0f - lz, lz - 1040.0f));
+        k *= smooth01(0.0f, 60.0f, fmaxf(d, 0.0f));
     }
-    float h = hills * (7.0f * sinf(x * 0.019f) * cosf(z * 0.016f) +
-                       3.0f * sinf(x * 0.047f + z * 0.031f + 1.3f) +
-                       1.2f * sinf(z * 0.11f - x * 0.05f)) + far;
-    if (g_map == MAP_AIRPORT) {
-        float sd = sea_dist(x, z);
-        if (h < 0.0f) h = -0.6f * (1.0f - expf(h / 4.0f));   // hollows level off above sea level: the only water is the bay (flat ground at 0 is untouched)
-        if (sd > 0.0f) h = lerpf(h, -4.5f - 40.0f * smooth01(40.0f, 600.0f, sd), smooth01(0.0f, 16.0f, sd));   // beach, then the seabed
+    return k;
+}
+
+static float terrain_base(float x, float z) {
+    float k = 1.0f, out = 1e9f;
+    for (int r = 0; r < NREGIONS; r++) {
+        const Region *R = &REGIONS[r];
+        float lx = x - R->ox, lz = z - R->oz;
+        out = fminf(out, fmaxf(fmaxf(R->x0 - lx, lx - R->x1), fmaxf(R->z0 - lz, lz - R->z1)));
+        k = fminf(k, region_flat(r, x, z));
     }
-    // Launch ramp straight ahead of spawn.
-    if (x > 40.0f && x < 58.0f) {
+    float sd = sea_dist(x, z);
+    float h = k * (7.0f * sinf(x * 0.019f) * cosf(z * 0.016f) +
+                   3.0f * sinf(x * 0.047f + z * 0.031f + 1.3f) +
+                   1.2f * sinf(z * 0.11f - x * 0.05f));
+    if (out > 0.0f) {                                    // the country between and around the regions
+        float land = smooth01(5.0f, 280.0f, -sd), road = smooth01(25.0f, 140.0f, fabsf(z));
+        h += smooth01(30.0f, 300.0f, out) * road * land *
+             (17.0f + 11.0f * (1.0f + sinf(x * 0.0060f + 1.0f) * cosf(z * 0.0052f)) + 8.0f * sinf(x * 0.013f - z * 0.011f + 2.0f));
+        h += smooth01(400.0f, 1600.0f, out) * land *
+             (85.0f + 105.0f * sinf(x * 0.0017f + 0.6f) * cosf(z * 0.0013f) + 50.0f * sinf(x * 0.0041f - z * 0.0037f) +
+              26.0f * sinf(x * 0.0078f + z * 0.0041f) * sinf(z * 0.0069f + 1.1f));
+    }
+    // Near the coast, hollows level off above sea level (the only water is the sea); then beach and seabed.
+    if (h < 0.0f && sd > -450.0f) h = lerpf(h, -0.6f * (1.0f - expf(h / 4.0f)), smooth01(-450.0f, -250.0f, sd));
+    if (sd > 0.0f) h = lerpf(h, -4.5f - 40.0f * smooth01(40.0f, 600.0f, sd), smooth01(0.0f, 16.0f, sd));
+    // The town's proving ground: launch ramp straight ahead of the start, washboard on the cross road.
+    float tx = x - RX(REG_TOWN);
+    if (tx > 40.0f && tx < 58.0f) {
         float wmask = smooth01(6.5f, 5.0f, fabsf(z));
-        float t = (x - 40.0f) / 18.0f;
+        float t = (tx - 40.0f) / 18.0f;
         h += wmask * 3.6f * (0.45f * t + 0.55f * t * t);
     }
-    // Washboard dirt section on the cross road (north of the highway on Default, south on New York).
     if (dirt_at(x, z)) {
-        float z0 = wash_z0(), z1 = wash_z1();
-        float m = smooth01(8.0f, 6.0f, fabsf(x)) * smooth01(z0, z0 + 6.0f, z) * smooth01(z1, z1 - 6.0f, z);
+        float m = smooth01(8.0f, 6.0f, fabsf(tx)) * smooth01(40.0f, 46.0f, z) * smooth01(140.0f, 134.0f, z);
         h += m * 0.28f * (0.5f + 0.5f * sinf(z * 0.66f));
     }
     return h;
@@ -939,10 +987,10 @@ static void contact_resolve(Node *N, V3 n, float pen, float mu) {
 }
 
 static int grid_cell(float x, float z) {
-    int gx = (int)floorf((x + GRID_N * GRID_CELL * 0.5f) / GRID_CELL);
-    int gz = (int)floorf((z + GRID_N * GRID_CELL * 0.5f) / GRID_CELL);
-    if (gx < 0 || gz < 0 || gx >= GRID_N || gz >= GRID_N) return -1;
-    return gz * GRID_N + gx;
+    int gx = (int)floorf((x - WORLD_X0) / GRID_CELL);
+    int gz = (int)floorf((z - WORLD_Z0) / GRID_CELL);
+    if (gx < 0 || gz < 0 || gx >= GRID_NX || gz >= GRID_NZ) return -1;
+    return gz * GRID_NX + gx;
 }
 
 static void break_tree(World *w, Tree *t, V3 v, V3 n) {
@@ -1153,7 +1201,7 @@ void airframe_update_frame(Airframe *A) {
     float agl = 1e9f;
     for (int g = 0; g < 3; g++) for (int k = 0; k < 2; k++) {
         V3 q = c->n[A->gearWheel[g][k]].p;
-        agl = fminf(agl, q.y - fmaxf(terrain_height(q.x, q.z), g_map == MAP_AIRPORT ? AP_SEA_Y : -1e9f));
+        agl = fminf(agl, q.y - fmaxf(terrain_height(q.x, q.z), sea_dist(q.x, q.z) > 0.0f ? AP_SEA_Y : -1e9f));
     }
     A->agl = agl;
 }
@@ -1257,7 +1305,7 @@ static void airframe_wheels(Airframe *A) {
 
 // Anything that ends up in the bay floats low and is dragged to a stop.
 static void water_node(Node *N, float h) {
-    if (N->p.y >= AP_SEA_Y || g_map != MAP_AIRPORT) return;
+    if (N->p.y >= AP_SEA_Y || sea_dist(N->p.x, N->p.z) < -20.0f) return;
     if (terrain_height(N->p.x, N->p.z) > AP_SEA_Y - 0.2f) return;
     float k = fminf((AP_SEA_Y - N->p.y) / 0.8f, 1.0f);
     // Drag grows with speed: at flying speed water stops a node almost dead, which is what tears airframes apart.
@@ -1757,7 +1805,7 @@ static V3 heli_omega(const Airframe *A) {
 }
 
 static int heli_tip_hits(const World *w, const Airframe *A, V3 p) {
-    if (p.y < terrain_height(p.x, p.z) || (g_map == MAP_AIRPORT && p.y < AP_SEA_Y)) return 1;
+    if (p.y < terrain_height(p.x, p.z) || (p.y < AP_SEA_Y && sea_dist(p.x, p.z) > 0.0f)) return 1;
     if (world_point_solid(w, p)) return 1;
     for (int i = 0; i < w->ncars; i++) {
         const Car *k = &w->cars[i];
@@ -1783,7 +1831,7 @@ static void heli_aero(World *w, Airframe *A, float h) {
     A->onGround = 0;
     for (int sd = 0; sd < 2; sd++) for (int i = 1; i < 5; i++) {
         V3 q = c->n[A->skid[sd][i]].p;
-        if (q.y < fmaxf(terrain_height(q.x, q.z), g_map == MAP_AIRPORT ? AP_SEA_Y : -1e9f) + 0.12f) A->onGround = 1;   // (or afloat)
+        if (q.y < fmaxf(terrain_height(q.x, q.z), sea_dist(q.x, q.z) > 0.0f ? AP_SEA_Y : -1e9f) + 0.12f) A->onGround = 1;   // (or afloat)
     }
     // Engine: spools the rotor up while someone is flying it (or while it is still in the air), down otherwise.
     int engine = !A->wrecked && (A->pilot || !A->onGround);
@@ -2111,14 +2159,10 @@ void world_substep(World *w, float h) {
 
 typedef struct { float x0, x1, z0, z1; } Rect;
 
-static const Rect ROADS[] = {
-    {-260, 260, -7, 7},          // highway
-    {-7, 7, -260, 260},          // cross road (7th Avenue through Midtown)
-};
-// Airport: the cross road stops at the highway; an access road runs up to the terminal forecourt.
-static const Rect AP_ROADS[] = {
-    {-260, 260, -7, 7},          // highway
-    {-7, 7, -260, 7},            // cross road, south only
+// The highway runs the length of the world; everything else below is in its region's own frame.
+static const Rect HIGHWAY = {HWY_X0, HWY_X1, -7, 7};
+static const Rect TOWN_ROADS[] = {
+    {-7, 7, -260, 260},          // the town's cross road
 };
 static const Rect AP_STREETS[] = {
     {-7, 7, 0, 46},              // access road
@@ -2128,6 +2172,7 @@ static const Rect AP_STREETS[] = {
     {123, 136, 38, 44},          // east road on past the tower to the hangars
     {30, 78, -13, -7},           // service road into the warehouse district
 };
+
 typedef struct { Rect r; int type; } Area;
 static const Area AP_AREAS[] = {
     {{AP_RWY_X0, AP_RWY_X1, AP_RWY_Z0, AP_RWY_Z1}, 4},                    // runway 09/27
@@ -2145,12 +2190,15 @@ static const Area AP_AREAS[] = {
     {{AP_NAPRON_X0, AP_NAPRON_X1, AP_NAPRON_Z1, AP_NROW_Z1 + 4}, 5},     // north row floors and the yard behind
     {{-241, -229, AP_RWY_Z1, AP_NAPRON_Z0}, 4}, {{-6, 6, AP_RWY_Z1, AP_NAPRON_Z0}, 4}, {{229, 241, AP_RWY_Z1, AP_NAPRON_Z0}, 4},   // runway crossings
 };
+
+
 static const Rect DEF_STREETS[] = {
     {-112, 112, 44, 52},         // avenue
     {-80, 80, 94, 100},          // upper avenue
     {36, 44, 7, 136}, {76, 84, 7, 94}, {-44, -36, 7, 136}, {-84, -76, 7, 94},   // side streets
     {30, 78, -13, -7},           // service road into the warehouse district
 };
+
 static const Rect NY_STREETS[] = {                               // (keep in step with NY_AV / NY_ST in physics.h)
     {-8, 8, CITY_Z0, NY_GRID_Z},                                 // 7th Avenue, full width
     {48, 60, CITY_Z0, NY_GRID_Z}, {-60, -48, CITY_Z0, NY_GRID_Z},    // 6th and 8th Avenues
@@ -2164,27 +2212,54 @@ static const Rect NY_STREETS[] = {                               // (keep in ste
     {-NY_GRID_X, NY_GRID_X, 156, 162}, {-NY_GRID_X, NY_GRID_X, 186, 192},    // and the streets uptown
     {-NY_GRID_X, NY_GRID_X, 216, 222}, {-NY_GRID_X, NY_GRID_X, 246, 252}, {-NY_GRID_X, NY_GRID_X, 276, 282},
 };
+
 // No scenery here: ramp + landing run-out, crash wall, spawn, and the headless test routes.
 static const Rect KEEP_CLEAR[] = {
     {30, 225, -12, 12}, {-82, -64, -18, 18}, {-16, 16, -16, 16},
     {-82, 72, -72, -38}, {-82, -14, -72, 8},
 };
+
+// LaGuardia: the access roads up from the parkway, the frontage road along the terminals (and on to the
+// Marine Air Terminal), and a few streets of Queens south of the parkway.
+static const Rect LG_STREETS[] = {
+    {-214, -200, 7, LG_FRONT_Z1}, {480, 494, 7, LG_FRONT_Z1},           // access roads
+    {-470, 494, LG_FRONT_Z0, LG_FRONT_Z1},                              // frontage road
+    {-477, -463, LG_FRONT_Z1, 210},                                     // up to the Marine Air Terminal
+    {-420, 420, -60, -52}, {-7, 7, -150, -7}, {-214, -200, -150, -7}, {480, 494, -150, -7},   // Queens
+};
+static const Area LG_AREAS[] = {
+    {{LG_R1_X0, LG_R1_X1, LG_R1_Z0, LG_R1_Z1}, 4},                       // runway 13/31
+    {{LG_R2_X0, LG_R2_X1, LG_R2_Z0, LG_R2_Z1}, 4},                       // runway 4/22
+    {{LG_TWA_X0, LG_TWA_X1, LG_TWA_Z0, LG_TWA_Z1}, 4},                   // taxiway A
+    {{LG_TWB_X0, LG_TWB_X1, LG_TWB_Z0, LG_TWA_Z0}, 4},                   // taxiway B
+    {{-372, -360, LG_TWA_Z1, LG_R1_Z0}, 4}, {{-6, 6, LG_TWA_Z1, LG_R1_Z0}, 4}, {{324, 336, LG_TWA_Z1, LG_R1_Z0}, 4},   // connectors
+    {{LG_TWB_X1, LG_R2_X0, 124, 136}, 4}, {{LG_TWB_X1, LG_R2_X0, 300, 312}, 4},
+    {{LG_APRON_X0, LG_APRON_X1, LG_APRON_Z0, LG_APRON_Z1}, 5},           // the apron
+    {{LG_APRON_X1, LG_TWB_X0, 380, LG_APRON_Z1}, 5},                     // apron to taxiway B
+    {{-440, LG_APRON_X0, 325, LG_APRON_Z1}, 5},                          // hangar apron
+    {{-214, 494, LG_FRONT_Z1, LG_TERM_Z0}, 5},                           // kerb in front of the terminals
+    {{-160, -40, 96, 150}, 4}, {{40, 200, 96, 150}, 4}, {{280, 440, 96, 150}, 4},   // car parks
+};
 #define NELEM(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
-static const char *MAP_NAMES[MAP_COUNT] = {"DEFAULT", "NEW YORK", "AIRPORT"};
+// Each map's own roads: 1 highway-class, 2 streets, areas by type; keep-clear zones; Broadway.
+typedef struct { const Rect *roads; int nroads; const Rect *streets; int nstreets; const Area *areas; int nareas; const Rect *keep; int nkeep; int broadway; } MapRoads;
+static const MapRoads MAPROADS[MAP_COUNT] = {
+    {TOWN_ROADS, NELEM(TOWN_ROADS), DEF_STREETS, NELEM(DEF_STREETS), NULL, 0, KEEP_CLEAR, NELEM(KEEP_CLEAR), 0},   // MAP_DEFAULT
+    {NULL, 0, NY_STREETS, NELEM(NY_STREETS), NULL, 0, NULL, 0, 1},                                               // MAP_NEWYORK
+    {NULL, 0, AP_STREETS, NELEM(AP_STREETS), AP_AREAS, NELEM(AP_AREAS), NULL, 0, 0},                             // MAP_AIRPORT
+    {NULL, 0, LG_STREETS, NELEM(LG_STREETS), LG_AREAS, NELEM(LG_AREAS), NULL, 0, 0},                             // MAP_LGA
+};
+
+static const char *MAP_NAMES[MAP_COUNT] = {"THE TOWN", "NEW YORK", "THE AIRPORT", "LAGUARDIA"};
 const char *map_name(int map) { return MAP_NAMES[map < 0 || map >= MAP_COUNT ? 0 : map]; }
-int map_has_broadway(void) { return g_map == MAP_NEWYORK; }
-#define STREETS (g_map == MAP_NEWYORK ? NY_STREETS : g_map == MAP_AIRPORT ? AP_STREETS : DEF_STREETS)
-#define NSTREETS (g_map == MAP_NEWYORK ? NELEM(NY_STREETS) : g_map == MAP_AIRPORT ? NELEM(AP_STREETS) : NELEM(DEF_STREETS))
-#define ROADSM (g_map == MAP_AIRPORT ? AP_ROADS : ROADS)
-#define NROADS (g_map == MAP_AIRPORT ? NELEM(AP_ROADS) : NELEM(ROADS))
-#define NAREAS (g_map == MAP_AIRPORT ? NELEM(AP_AREAS) : 0)
 
 float broadway_x(float z) { return TS_X + BW_DX * (z - TS_Z); }
 float broadway_dist(float x, float z) { return fabsf(x - broadway_x(z)) / sqrtf(1.0f + BW_DX * BW_DX); }
-static int on_broadway(float x, float z, float m) { return g_map == MAP_NEWYORK && z > CITY_Z0 && z < CITY_Z1 && broadway_dist(x, z) < BW_HALF + m; }
+static int on_broadway(float x, float z, float m) { return z > CITY_Z0 && z < CITY_Z1 && broadway_dist(x, z) < BW_HALF + m; }   // (New York's frame)
+// While building: in the parts of the current region that are kept clear of the forest.
 static int in_airport(float x, float z) { return g_map == MAP_AIRPORT && fabsf(x) < 268.0f && z > 6.0f && z < 275.0f; }
-static int in_city(float x, float z) { (void)x; return g_map == MAP_NEWYORK && z > CITY_Z0 - 2; }   // the whole north half is built up
+static int in_city(float x, float z) { (void)x; return (g_map == MAP_NEWYORK && z > CITY_Z0 - 2) || (g_map == MAP_LGA && z > -30.0f); }
 
 static int in_rect(const Rect *r, float x, float z, float m) {
     return x > r->x0 - m && x < r->x1 + m && z > r->z0 - m && z < r->z1 + m;
@@ -2194,10 +2269,16 @@ static int rect_overlap(const Rect *a, const Rect *b, float m) {
 }
 
 int road_at(float x, float z) {
-    for (int i = 0; i < NROADS; i++) if (in_rect(&ROADSM[i], x, z, 0)) return 1;
-    for (int i = 0; i < NSTREETS; i++) if (in_rect(&STREETS[i], x, z, 0)) return 2;
-    if (on_broadway(x, z, 0)) return fabsf(z - TS_Z) < PLAZA_HALF ? 3 : 2;
-    for (int i = 0; i < NAREAS; i++) if (in_rect(&AP_AREAS[i].r, x, z, 0)) return AP_AREAS[i].type;
+    if (in_rect(&HIGHWAY, x, z, 0)) return 1;
+    int g = region_at(x, z);
+    if (g < 0) return 0;
+    const Region *R = &REGIONS[g];
+    const MapRoads *M = &MAPROADS[R->map];
+    float lx = x - R->ox, lz = z - R->oz;
+    for (int i = 0; i < M->nroads; i++) if (in_rect(&M->roads[i], lx, lz, 0)) return 1;
+    for (int i = 0; i < M->nstreets; i++) if (in_rect(&M->streets[i], lx, lz, 0)) return 2;
+    if (M->broadway && on_broadway(lx, lz, 0)) return fabsf(lz - TS_Z) < PLAZA_HALF ? 3 : 2;
+    for (int i = 0; i < M->nareas; i++) if (in_rect(&M->areas[i].r, lx, lz, 0)) return M->areas[i].type;
     return 0;
 }
 
@@ -2251,10 +2332,11 @@ static unsigned duck_rng;
 static float dkrnd(void) { duck_rng = duck_rng * 1664525u + 1013904223u; return (duck_rng >> 8) / 16777216.0f; }
 static float dkrange(float a, float b) { return a + (b - a) * dkrnd(); }
 
-static int duck_spot_ok(const World *w, V3 p, int onGround, int water) {
-    float lim = water ? 360.0f : 285.0f;                                // the bay reaches past the detailed square
-    if (fabsf(p.x) > lim || fabsf(p.z) > lim) return 0;
-    if (p.x * p.x + p.z * p.z < 18.0f * 18.0f) return 0;               // not right where you start
+static int duck_spot_ok(const World *w, V3 p, int onGround, int water, int reg) {
+    const Region *R = &REGIONS[reg];
+    float lx = p.x - R->ox, lz = p.z - R->oz, m = water ? 0.0f : 15.0f;
+    if (lx < R->x0 + m || lx > R->x1 - m || lz < R->z0 + m || lz > R->z1 - m) return 0;
+    if (lx * lx + lz * lz < 18.0f * 18.0f) return 0;                     // not right where you start
     for (int k = 0; k < 5; k++) {                                       // clear of walls and trunks all round
         V3 q = v3(p.x + (k == 1 ? 0.5f : k == 2 ? -0.5f : 0), p.y + 0.2f, p.z + (k == 3 ? 0.5f : k == 4 ? -0.5f : 0));
         if (world_point_solid(w, q)) return 0;
@@ -2279,58 +2361,65 @@ static void add_duck(World *w, V3 p, int bld, int water) {
     w->duck[w->nduck++] = (Duck){p, dkrange(0, 6.2831853f), bld, water, 0};
 }
 
+// Ten in each region: tucked behind buildings, at the foot of trees, on low flat roofs, afloat by the
+// airports, and the rest out in the open.
 static void place_ducks(World *w) {
-    duck_rng = 0x0D0C0u + 7919u * (unsigned)w->map;
     w->nduck = 0;
-    int airport = w->map == MAP_AIRPORT;
-    // Tucked behind buildings, near a back corner, off the street.
-    for (int t = 0, got = 0; t < 600 && got < 8 && w->nbld > 0; t++) {
-        const Building *B = &w->bld[(int)(dkrnd() * w->nbld) % w->nbld];
-        int f = (int)(dkrnd() * 4) & 3;
-        if (f == B->front) continue;
-        float u = dkrnd() < 0.5f ? dkrange(0.06f, 0.2f) : dkrange(0.8f, 0.94f), out = 0.75f;
-        float x, z;
-        if (f < 2) { x = f == 0 ? B->mx.x + out : B->mn.x - out; z = lerpf(B->mn.z, B->mx.z, u); }
-        else { z = f == 2 ? B->mx.z + out : B->mn.z - out; x = lerpf(B->mn.x, B->mx.x, u); }
-        V3 p = v3(x, terrain_height(x, z), z);
-        if (road_at(x, z) || !duck_spot_ok(w, p, 1, 0)) continue;
-        add_duck(w, p, -1, 0); got++;
-    }
-    // At the foot of a tree.
-    for (int t = 0, got = 0; t < 400 && got < 5 && w->ntree > 0; t++) {
-        const Tree *T = &w->tree[(int)(dkrnd() * w->ntree) % w->ntree];
-        float a = dkrange(0, 6.2831853f), r = T->r + 0.7f;
-        float x = T->x + r * cosf(a), z = T->z + r * sinf(a);
-        V3 p = v3(x, terrain_height(x, z), z);
-        if (road_at(x, z) || !duck_spot_ok(w, p, 1, 0)) continue;
-        add_duck(w, p, -1, 0); got++;
-    }
-    // On flat roofs low enough to knock down with a car (anything at the airport: there is a helicopter).
-    for (int t = 0, got = 0; t < 600 && got < 3 && w->nbld > 0; t++) {
-        int bi = (int)(dkrnd() * w->nbld) % w->nbld;
-        const Building *B = &w->bld[bi];
-        if (B->roof > 0.0f || B->kind == BLD_WEDGE || B->kind == BLD_STEPS) continue;
-        if (!airport && B->mx.y - B->ground > 22.0f) continue;
-        if (B->mx.x - B->mn.x < 5.0f || B->mx.z - B->mn.z < 5.0f) continue;
-        V3 p = v3(dkrange(B->mn.x + 1.5f, B->mx.x - 1.5f), B->mx.y, dkrange(B->mn.z + 1.5f, B->mx.z - 1.5f));
-        if (!duck_spot_ok(w, p, 0, 0)) continue;
-        add_duck(w, p, bi, 0); got++;
-    }
-    // Afloat in the bay, not far out.
-    for (int t = 0, got = 0; airport && t < 2000 && got < 2; t++) {
-        float x = dkrange(-250, 340), z = dkrange(120, 340);
-        float s = sea_dist(x, z);
-        if (s < 6.0f || s > 30.0f) continue;
-        V3 p = v3(x, AP_SEA_Y, z);
-        if (!duck_spot_ok(w, p, 0, 1)) continue;
-        add_duck(w, p, -1, 1); got++;
-    }
-    // The rest out in the open: fields, forest, the odd corner.
-    for (int t = 0; t < 6000 && w->nduck < MAX_DUCKS; t++) {
-        float x = dkrange(-270, 270), z = dkrange(-270, 270);
-        V3 p = v3(x, terrain_height(x, z), z);
-        if (road_at(x, z) || !duck_spot_ok(w, p, 1, 0)) continue;
-        add_duck(w, p, -1, 0);
+    for (int reg = 0; reg < NREGIONS; reg++) {
+        const Region *R = &REGIONS[reg];
+        duck_rng = 0x0D0C0u + 7919u * (unsigned)R->map;
+        int airport = R->map == MAP_AIRPORT || R->map == MAP_LGA, want = w->nduck + 10;
+        int b0 = -1, b1 = -1, t0 = -1, t1 = -1;                         // this region's buildings and trees
+        for (int i = 0; i < w->nbld; i++) if (region_at(0.5f * (w->bld[i].mn.x + w->bld[i].mx.x), 0.5f * (w->bld[i].mn.z + w->bld[i].mx.z)) == reg) { if (b0 < 0) b0 = i; b1 = i + 1; }
+        for (int i = 0; i < w->ntree; i++) if (w->tree[i].kind != TREE_POLE && region_at(w->tree[i].x, w->tree[i].z) == reg) { if (t0 < 0) t0 = i; t1 = i + 1; }
+        for (int t = 0, got = 0; t < 600 && got < 3 && b0 >= 0; t++) {
+            const Building *B = &w->bld[b0 + (int)(dkrnd() * (b1 - b0)) % (b1 - b0)];
+            int f = (int)(dkrnd() * 4) & 3;
+            if (f == B->front || region_at(B->mn.x, B->mn.z) != reg) continue;
+            float u = dkrnd() < 0.5f ? dkrange(0.06f, 0.2f) : dkrange(0.8f, 0.94f), out = 0.75f;
+            float x, z;
+            if (f < 2) { x = f == 0 ? B->mx.x + out : B->mn.x - out; z = lerpf(B->mn.z, B->mx.z, u); }
+            else { z = f == 2 ? B->mx.z + out : B->mn.z - out; x = lerpf(B->mn.x, B->mx.x, u); }
+            V3 p = v3(x, terrain_height(x, z), z);
+            if (road_at(x, z) || !duck_spot_ok(w, p, 1, 0, reg)) continue;
+            add_duck(w, p, -1, 0); got++;
+        }
+        for (int t = 0, got = 0; t < 400 && got < 2 && t0 >= 0; t++) {
+            const Tree *T = &w->tree[t0 + (int)(dkrnd() * (t1 - t0)) % (t1 - t0)];
+            if (T->kind == TREE_POLE) continue;
+            float a = dkrange(0, 6.2831853f), r = T->r + 0.7f;
+            float x = T->x + r * cosf(a), z = T->z + r * sinf(a);
+            V3 p = v3(x, terrain_height(x, z), z);
+            if (road_at(x, z) || !duck_spot_ok(w, p, 1, 0, reg)) continue;
+            add_duck(w, p, -1, 0); got++;
+        }
+        // On flat roofs low enough to knock down with a car (anything at the airport: there is a helicopter).
+        for (int t = 0, got = 0; t < 600 && got < 1 && b0 >= 0; t++) {
+            int bi = b0 + (int)(dkrnd() * (b1 - b0)) % (b1 - b0);
+            const Building *B = &w->bld[bi];
+            if (B->roof > 0.0f || B->kind == BLD_WEDGE || B->kind == BLD_STEPS || B->kind == BLD_ROTUNDA) continue;
+            if (!airport && B->mx.y - B->ground > 22.0f) continue;
+            if (B->mx.x - B->mn.x < 5.0f || B->mx.z - B->mn.z < 5.0f) continue;
+            V3 p = v3(dkrange(B->mn.x + 1.5f, B->mx.x - 1.5f), B->mx.y, dkrange(B->mn.z + 1.5f, B->mx.z - 1.5f));
+            if (!duck_spot_ok(w, p, 0, 0, reg)) continue;
+            add_duck(w, p, bi, 0); got++;
+        }
+        // Afloat, not far out.
+        for (int t = 0, got = 0; airport && t < 4000 && got < 2; t++) {
+            float x = R->ox + dkrange(R->x0, R->x1), z = R->oz + dkrange(R->z0, R->z1);
+            float sd = sea_dist(x, z);
+            if (sd < 6.0f || sd > 30.0f) continue;
+            V3 p = v3(x, AP_SEA_Y, z);
+            if (!duck_spot_ok(w, p, 0, 1, reg)) continue;
+            add_duck(w, p, -1, 1); got++;
+        }
+        // The rest out in the open: fields, forest, the odd corner.
+        for (int t = 0; t < 6000 && w->nduck < want && w->nduck < MAX_DUCKS; t++) {
+            float x = R->ox + dkrange(fmaxf(R->x0, -270.0f), fminf(R->x1, 270.0f)), z = R->oz + dkrange(fmaxf(R->z0, -270.0f), fminf(R->z1, 270.0f));
+            V3 p = v3(x, terrain_height(x, z), z);
+            if (road_at(x, z) || !duck_spot_ok(w, p, 1, 0, reg)) continue;
+            add_duck(w, p, -1, 0);
+        }
     }
 }
 
@@ -2364,47 +2453,87 @@ int duck_near(const World *w, const Car *c) {
     return best;
 }
 
-int road_rects(float (*out)[4], int max, int *nHighway) {
+int road_rects(float (*out)[4], int max, int *nHighway, float px, float pz) {
+    // Every rectangle in the world, highway-class first, then the rest nearest (px, pz) first.
+    static float all[256][4], dist[256]; static int hw[256];
     int n = 0;
-    for (int i = 0; i < NROADS && n < max; i++, n++) { out[n][0] = ROADSM[i].x0; out[n][1] = ROADSM[i].x1; out[n][2] = ROADSM[i].z0; out[n][3] = ROADSM[i].z1; }
-    *nHighway = n;
-    for (int i = 0; i < NSTREETS && n < max; i++, n++) { out[n][0] = STREETS[i].x0; out[n][1] = STREETS[i].x1; out[n][2] = STREETS[i].z0; out[n][3] = STREETS[i].z1; }
-    for (int i = 0; i < NAREAS && n < max; i++, n++) { const Rect *r = &AP_AREAS[i].r; out[n][0] = r->x0; out[n][1] = r->x1; out[n][2] = r->z0; out[n][3] = r->z1; }
-    return n;
+    #define ADD(R, ox, oz, h) do { if (n < 256) { all[n][0] = (R).x0 + (ox); all[n][1] = (R).x1 + (ox); all[n][2] = (R).z0 + (oz); all[n][3] = (R).z1 + (oz); hw[n] = (h); \
+        float dx = fmaxf(fmaxf(all[n][0] - px, px - all[n][1]), 0.0f), dz = fmaxf(fmaxf(all[n][2] - pz, pz - all[n][3]), 0.0f); dist[n] = dx * dx + dz * dz; n++; } } while (0)
+    ADD(HIGHWAY, 0, 0, 1);
+    for (int g = 0; g < NREGIONS; g++) {
+        const Region *R = &REGIONS[g]; const MapRoads *M = &MAPROADS[R->map];
+        for (int i = 0; i < M->nroads; i++) ADD(M->roads[i], R->ox, R->oz, 1);
+        for (int i = 0; i < M->nstreets; i++) ADD(M->streets[i], R->ox, R->oz, 0);
+        for (int i = 0; i < M->nareas; i++) ADD(M->areas[i].r, R->ox, R->oz, 0);
+    }
+    #undef ADD
+    int m = 0;
+    for (int pass = 1; pass >= 0; pass--) {
+        if (pass == 0) *nHighway = m;
+        for (;;) {
+            int best = -1;
+            for (int i = 0; i < n; i++) if (hw[i] == pass && dist[i] < 1e30f && (best < 0 || dist[i] < dist[best])) best = i;
+            if (best < 0 || m >= max) break;
+            for (int k = 0; k < 4; k++) out[m][k] = all[best][k];
+            dist[best] = 1e31f; m++;
+        }
+    }
+    return m;
 }
 
 static unsigned rng_state;
 static float frnd(void) { rng_state = rng_state * 1664525u + 1013904223u; return (rng_state >> 8) / 16777216.0f; }
 static float frange(float a, float b) { return a + (b - a) * frnd(); }
 
-static int add_box(World *w, V3 mn, V3 mx) {
+// ---- building a region: these take the region's own coordinates (see g_ox, g_oz).
+static Rect to_world(Rect r) { r.x0 += g_ox; r.x1 += g_ox; r.z0 += g_oz; r.z1 += g_oz; return r; }
+static int add_box_w(World *w, V3 mn, V3 mx) {
     if (w->nbox >= MAX_BOXES) return -1;
     w->box[w->nbox].mn = mn; w->box[w->nbox].mx = mx;
     w->box[w->nbox].bld = -1; w->box[w->nbox].dead = 0;
     return w->nbox++;
 }
+static int add_box(World *w, V3 mn, V3 mx) { return add_box_w(w, v3(mn.x + g_ox, mn.y, mn.z + g_oz), v3(mx.x + g_ox, mx.y, mx.z + g_oz)); }
 
-// Is this footprint free of roads, keep-clear zones, boxes and trees?
-static int area_free(const World *w, Rect r, float margin) {
-    float rm = fminf(margin, 1.0f);             // kerb clearance is smaller than the spacing between things
-    for (int i = 0; i < NROADS; i++) if (rect_overlap(&r, &ROADSM[i], rm)) return 0;
-    for (int i = 0; i < NAREAS; i++) if (rect_overlap(&r, &AP_AREAS[i].r, rm)) return 0;
-    for (int i = 0; i < NSTREETS; i++) if (rect_overlap(&r, &STREETS[i], rm)) return 0;
-    for (int i = 0; i < NELEM(KEEP_CLEAR); i++) if (rect_overlap(&r, &KEEP_CLEAR[i], 0)) return 0;
-    if (g_map == MAP_NEWYORK && r.z1 > CITY_Z0 && r.z0 < CITY_Z1) {   // Broadway: corners on both sides, or any sample point too close
-        float s0 = r.x0 - broadway_x(r.z0), s1 = r.x1 - broadway_x(r.z0), s2 = r.x0 - broadway_x(r.z1), s3 = r.x1 - broadway_x(r.z1);
+// Is a map's own ground here free of its roads, keep-clear zones and Broadway? (rect in the map's frame)
+static int map_rect_free(int map, const Rect *r, float rm) {
+    const MapRoads *M = &MAPROADS[map];
+    for (int i = 0; i < M->nroads; i++) if (rect_overlap(r, &M->roads[i], rm)) return 0;
+    for (int i = 0; i < M->nareas; i++) if (rect_overlap(r, &M->areas[i].r, rm)) return 0;
+    for (int i = 0; i < M->nstreets; i++) if (rect_overlap(r, &M->streets[i], rm)) return 0;
+    for (int i = 0; i < M->nkeep; i++) if (rect_overlap(r, &M->keep[i], 0)) return 0;
+    if (M->broadway && r->z1 > CITY_Z0 && r->z0 < CITY_Z1) {   // Broadway: corners on both sides, or any sample point too close
+        float s0 = r->x0 - broadway_x(r->z0), s1 = r->x1 - broadway_x(r->z0), s2 = r->x0 - broadway_x(r->z1), s3 = r->x1 - broadway_x(r->z1);
         if (!((s0 > 0 && s1 > 0 && s2 > 0 && s3 > 0) || (s0 < 0 && s1 < 0 && s2 < 0 && s3 < 0))) return 0;
         for (int i = 0; i <= 4; i++)
             for (int j = 0; j <= 4; j++)
-                if (on_broadway(lerpf(r.x0, r.x1, i * 0.25f), lerpf(r.z0, r.z1, j * 0.25f), rm)) return 0;
+                if (on_broadway(lerpf(r->x0, r->x1, i * 0.25f), lerpf(r->z0, r->z1, j * 0.25f), rm)) return 0;
     }
-    if (fabsf(r.x0) > 290 || fabsf(r.x1) > 290 || fabsf(r.z0) > 290 || fabsf(r.z1) > 290) return 0;
-    for (int i = 0; i < w->nbox; i++) {
+    return 1;
+}
+
+// Is this footprint (in the current region's frame) free of roads, keep-clear zones, boxes and trees?
+static int area_free(const World *w, Rect r, float margin) {
+    float rm = fminf(margin, 1.0f);             // kerb clearance is smaller than the spacing between things
+    if (g_reg >= 0) {                           // inside the region's own square
+        const Region *R = &REGIONS[g_reg];
+        float lim = R->map == MAP_LGA ? 0.0f : 290.0f;
+        if (lim > 0 && (fabsf(r.x0) > lim || fabsf(r.x1) > lim || fabsf(r.z0) > lim || fabsf(r.z1) > lim)) return 0;
+        if (r.x0 < R->x0 + 10 || r.x1 > R->x1 - 10 || r.z0 < R->z0 + 10 || r.z1 > R->z1 - 10) return 0;
+    }
+    Rect wr = to_world(r);
+    if (rect_overlap(&wr, &HIGHWAY, rm)) return 0;
+    for (int g = 0; g < NREGIONS; g++) {
+        const Region *R = &REGIONS[g];
+        Rect lr = {wr.x0 - R->ox, wr.x1 - R->ox, wr.z0 - R->oz, wr.z1 - R->oz}, ext = {R->x0, R->x1, R->z0, R->z1};
+        if (rect_overlap(&lr, &ext, 20.0f) && !map_rect_free(R->map, &lr, rm)) return 0;
+    }
+    for (int i = g_reg >= 0 ? g_box0 : 0; i < w->nbox; i++) {
         Rect b = {w->box[i].mn.x, w->box[i].mx.x, w->box[i].mn.z, w->box[i].mx.z};
-        if (rect_overlap(&r, &b, margin)) return 0;
+        if (rect_overlap(&wr, &b, margin)) return 0;
     }
-    for (int i = 0; i < w->ntree; i++)
-        if (in_rect(&r, w->tree[i].x, w->tree[i].z, margin)) return 0;
+    for (int i = g_reg >= 0 ? g_tree0 : 0; i < w->ntree; i++)
+        if (in_rect(&wr, w->tree[i].x, w->tree[i].z, margin)) return 0;
     return 1;
 }
 
@@ -2422,14 +2551,17 @@ int world_add_tree(World *w, float x, float z, float h, int kind) {
     return w->ntree++;
 }
 
+static int add_tree(World *w, float x, float z, float h, int kind) { return world_add_tree(w, x + g_ox, z + g_oz, h, kind); }
+
 static void try_tree(World *w, float x, float z, float h, int kind, float spacing) {
     Rect r = {x, x, z, z};
-    if (sea_dist(x, z) > -6.0f) return;               // not on the beach or in the bay
-    if (area_free(w, r, spacing)) world_add_tree(w, x, z, h, kind);
+    if (sea_dist(x + g_ox, z + g_oz) > -6.0f) return;   // not on the beach or in the sea
+    if (area_free(w, r, spacing)) add_tree(w, x, z, h, kind);
 }
 
 static void add_building(World *w, Rect r, int kind, float height, int front) {
     if (w->nbld >= MAX_BLD) return;
+    r = to_world(r);
     float lo = 1e9f, hi = -1e9f;
     for (int i = 0; i <= 2; i++)
         for (int j = 0; j <= 2; j++) {
@@ -2451,7 +2583,7 @@ static void add_building(World *w, Rect r, int kind, float height, int front) {
     float kk = kind == BLD_WAREHOUSE ? 0.6f : kind == BLD_HANGAR ? 0.5f : kind == BLD_ATC ? 1.5f : (kind == BLD_TOWER || kind == BLD_WEDGE) ? 1.1f : 1.0f;
     B->strength = BLD_STRENGTH_K * kk * powf(vol, 2.0f / 3.0f);
     B->moundH = clampf(0.13f * H + (B->roof > 0 ? 0.3f : 0.0f), 1.0f, 6.0f);
-    int bi = add_box(w, B->mn, B->mx);
+    int bi = add_box_w(w, B->mn, B->mx);
     if (bi >= 0) { B->box = bi; w->box[bi].bld = w->nbld; w->nbld++; }
 }
 
@@ -2546,26 +2678,25 @@ static void fill_block(World *w, const Block *bk) {
 }
 
 void world_build_grid(World *w) {
-    static int count[GRID_N * GRID_N];
+    static int count[GRID_NX * GRID_NZ];
     memset(count, 0, sizeof count);
     const float M = 0.6f;                       // margin so nodes near a cell edge still see the obstacle
     for (int pass = 0; pass < 2; pass++) {
         int total = 0;
         if (pass == 1) {
-            for (int c = 0; c < GRID_N * GRID_N; c++) { w->gridStart[c] = total; total += count[c]; count[c] = 0; }
-            w->gridStart[GRID_N * GRID_N] = total;
+            for (int c = 0; c < GRID_NX * GRID_NZ; c++) { w->gridStart[c] = total; total += count[c]; count[c] = 0; }
+            w->gridStart[GRID_NX * GRID_NZ] = total;
         }
         int nobj = w->nbox + w->ntree;
         for (int o = 0; o < nobj; o++) {
             float x0, x1, z0, z1; int item;
             if (o < w->nbox) { x0 = w->box[o].mn.x; x1 = w->box[o].mx.x; z0 = w->box[o].mn.z; z1 = w->box[o].mx.z; item = o; }
             else { Tree *t = &w->tree[o - w->nbox]; x0 = t->x - t->r; x1 = t->x + t->r; z0 = t->z - t->r; z1 = t->z + t->r; item = MAX_BOXES + o - w->nbox; }
-            const float half = GRID_N * GRID_CELL * 0.5f;
-            int gx0 = (int)floorf((x0 - M + half) / GRID_CELL), gx1 = (int)floorf((x1 + M + half) / GRID_CELL);
-            int gz0 = (int)floorf((z0 - M + half) / GRID_CELL), gz1 = (int)floorf((z1 + M + half) / GRID_CELL);
-            for (int gz = gz0 < 0 ? 0 : gz0; gz <= gz1 && gz < GRID_N; gz++)
-                for (int gx = gx0 < 0 ? 0 : gx0; gx <= gx1 && gx < GRID_N; gx++) {
-                    int c = gz * GRID_N + gx;
+            int gx0 = (int)floorf((x0 - M - WORLD_X0) / GRID_CELL), gx1 = (int)floorf((x1 + M - WORLD_X0) / GRID_CELL);
+            int gz0 = (int)floorf((z0 - M - WORLD_Z0) / GRID_CELL), gz1 = (int)floorf((z1 + M - WORLD_Z0) / GRID_CELL);
+            for (int gz = gz0 < 0 ? 0 : gz0; gz <= gz1 && gz < GRID_NZ; gz++)
+                for (int gx = gx0 < 0 ? 0 : gx0; gx <= gx1 && gx < GRID_NX; gx++) {
+                    int c = gz * GRID_NX + gx;
                     if (pass == 1) {
                         int at = w->gridStart[c] + count[c];
                         if (at < MAX_GRID_ITEMS) w->gridItem[at] = item;
@@ -2573,8 +2704,8 @@ void world_build_grid(World *w) {
                     count[c]++;
                 }
         }
-        if (pass == 1 && w->gridStart[GRID_N * GRID_N] > MAX_GRID_ITEMS)   // overflow: drop the tail safely
-            for (int c = 0; c <= GRID_N * GRID_N; c++) if (w->gridStart[c] > MAX_GRID_ITEMS) w->gridStart[c] = MAX_GRID_ITEMS;
+        if (pass == 1 && w->gridStart[GRID_NX * GRID_NZ] > MAX_GRID_ITEMS)   // overflow: drop the tail safely
+            for (int c = 0; c <= GRID_NX * GRID_NZ; c++) if (w->gridStart[c] > MAX_GRID_ITEMS) w->gridStart[c] = MAX_GRID_ITEMS;
     }
 }
 
@@ -2616,13 +2747,13 @@ static void build_default(World *w) {
             if (fabsf(x - 40) < 6 || fabsf(x - 80) < 6) continue;
             for (int s = 0; s < 2; s++) {
                 float tx = side * x, tz = s ? 52.7f : 43.3f;
-                Rect r = {tx, tx, tz, tz};
+                Rect r = to_world((Rect){tx, tx, tz, tz});
                 int ok = 1;
                 for (int i = 0; i < w->nbox && ok; i++) {
                     Rect b = {w->box[i].mn.x, w->box[i].mx.x, w->box[i].mn.z, w->box[i].mx.z};
                     ok = !rect_overlap(&r, &b, 0.5f);
                 }
-                if (ok) world_add_tree(w, tx, tz, frange(4.2f, 5.4f), TREE_BROADLEAF);
+                if (ok) add_tree(w, tx, tz, frange(4.2f, 5.4f), TREE_BROADLEAF);
             }
         }
 }
@@ -2665,7 +2796,7 @@ static void build_newyork(World *w) {
 // Airport map: terminal, gate airliners, control tower, hangars (and a parked airliner outside them).
 static void add_plane(World *w, float x, float z, float dx, float dz) {
     if (w->nplanes >= MAX_PLANES) return;
-    w->planes[w->nplanes++] = (Plane){x, z, dx, dz, (unsigned)(frnd() * 4294967040.0f), AC_AIRLINER};
+    w->planes[w->nplanes++] = (Plane){x + g_ox, z + g_oz, dx, dz, (unsigned)(frnd() * 4294967040.0f), AC_AIRLINER};
 }
 static void build_airport(World *w) {
     add_building(w, (Rect){AP_TERM_X0, AP_TERM_X1, AP_TERM_Z0, AP_TERM_Z1}, BLD_TERMINAL, 16.0f, 3);
@@ -2684,55 +2815,85 @@ static void build_airport(World *w) {
     add_plane(w, -128.0f, 130.0f, -1, 0);                                   // outside the west hangars
     add_plane(w, 0.5f * (AP_HANGARS[2][0] + AP_HANGARS[2][1]), 134.0f, 0, -1);   // pulled out of the big hangar, nose to the taxiway
     w->heli = w->nplanes;                                                    // on the helipad beside the tower, nose to the east
-    if (w->nplanes < MAX_PLANES) w->planes[w->nplanes++] = (Plane){AP_HELI_X, AP_HELI_Z, -1, 0, (unsigned)(frnd() * 4294967040.0f), AC_HELI};
+    if (w->nplanes < MAX_PLANES) w->planes[w->nplanes++] = (Plane){AP_HELI_X + g_ox, AP_HELI_Z + g_oz, -1, 0, (unsigned)(frnd() * 4294967040.0f), AC_HELI};
     w->flyable = w->nplanes;
     add_plane(w, AP_RWY_X0 + 46.0f, 0.5f * (AP_RWY_Z0 + AP_RWY_Z1), -1, 0);  // lined up on runway 09: the one you can fly
     Block ind = {{34, 74, -38, -14}, 3};                                     // warehouses (shared proving ground)
     fill_block(w, &ind);
 }
 
+// LaGuardia (see physics.h): two terminals with glass concourses, the tower, the Marine Air Terminal,
+// hangars, airliners at the gates, and a few streets of Queens across the parkway.
+static void build_lga(World *w) {
+    add_building(w, (Rect){LG_TB_X0, LG_TB_X1, LG_TERM_Z0, LG_TERM_Z1}, BLD_TERMINAL, 20.0f, 3);     // Terminal B
+    add_building(w, (Rect){LG_TC_X0, LG_TC_X1, LG_TERM_Z0, 210.0f}, BLD_TERMINAL, 16.0f, 3);          // Terminal C
+    for (int i = 0; i < 3; i++) add_building(w, (Rect){LG_CONC[i][0], LG_CONC[i][1], LG_CONC[i][2], LG_CONC[i][3]}, BLD_CONCOURSE, i == 2 ? 11.0f : 12.5f, 2);
+    add_building(w, (Rect){255, 265, 188, 198}, BLD_ATC, 68.0f, 3);                                   // the tower
+    add_building(w, (Rect){LG_MAT_X - LG_MAT_R, LG_MAT_X + LG_MAT_R, LG_MAT_Z - LG_MAT_R, LG_MAT_Z + LG_MAT_R}, BLD_ROTUNDA, 13.0f, 3);
+    for (int i = 0; i < 2; i++) add_building(w, (Rect){LG_HANGAR[i][0], LG_HANGAR[i][1], 280, 325}, BLD_HANGAR, LG_HANGAR[i][2], 2);
+    add_building(w, (Rect){450, 535, 300, 360}, BLD_WAREHOUSE, 10.0f, 1);                             // cargo shed on the east apron
+    for (int g = 0; g < LG_NGATES; g++) add_plane(w, LG_GATES[g][0], LG_GATES[g][1], LG_GATES[g][2], LG_GATES[g][3]);
+    const Block queens[] = {{{-400, -222, -148, -68}, 2}, {{-192, -14, -148, -68}, 1}, {{14, 200, -148, -68}, 2}, {{220, 472, -148, -68}, 2},
+                            {{-400, -222, -44, -14}, 1}, {{-192, -14, -44, -14}, 2}, {{14, 200, -44, -14}, 1}, {{220, 472, -44, -14}, 2}};
+    for (int i = 0; i < NELEM(queens); i++) fill_block(w, &queens[i]);
+}
+
+static void begin_region(World *w, int r) {
+    g_reg = r; g_map = REGIONS[r].map; g_ox = REGIONS[r].ox; g_oz = REGIONS[r].oz;
+    g_box0 = w->nbox; g_tree0 = w->ntree;
+    rng_state = 20240611u + 977u * (unsigned)g_map;      // each region comes out the same whatever is built around it
+    if (g_map == MAP_DEFAULT) rng_state = 20240611u;
+}
+static void end_region(void) { g_reg = -1; g_ox = g_oz = 0.0f; }
+
 void world_init(World *w, int map) {
-    memset(w, 0, sizeof *w);
+    (void)map;
+    // The world is always the same: build it once, then hand out copies of it as built.
+    static World *pristine;
     g_nmound = 0;
+    if (pristine) { memcpy(w, pristine, sizeof *w); return; }
+    memset(w, 0, sizeof *w);
     w->flyable = w->heli = -1;
-    w->map = g_map = (map < 0 || map >= MAP_COUNT) ? MAP_DEFAULT : map;
-    rng_state = 20240611u;
-    // Crash-test wall behind the spawn point.
-    add_box(w, v3(-74, -1, -14), v3(-71, 3.0f, 14));
-    // A row of concrete pillars beside the main road (elsewhere than Default, moved clear of the side roads).
-    const float pxD[6] = {-60, -46, -32, -18, 18, 32}, pxN[6] = {-66, -40, -30, -18, 18, 32};
-    for (int i = 0; i < 6; i++) {
-        float x = g_map == MAP_DEFAULT ? pxD[i] : pxN[i];
-        add_box(w, v3(x - 0.6f, -1, 11.0f), v3(x + 0.6f, 4.0f, 12.2f));
+    w->map = MAP_DEFAULT;
+    static const int ORDER[NREGIONS] = {REG_TOWN, REG_NEWYORK, REG_AIRPORT, REG_LGA};
+    for (int k = 0; k < NREGIONS; k++) {
+        begin_region(w, ORDER[k]);
+        if (g_map == MAP_DEFAULT) {
+            // The proving ground: crash-test wall behind the start, a row of concrete pillars beside the
+            // highway, low barrier blocks on the plaza.
+            add_box(w, v3(-74, -1, -14), v3(-71, 3.0f, 14));
+            const float px[6] = {-60, -46, -32, -18, 18, 32};
+            for (int i = 0; i < 6; i++) add_box(w, v3(px[i] - 0.6f, -1, 11.0f), v3(px[i] + 0.6f, 4.0f, 12.2f));
+            add_box(w, v3(18, -1, -26), v3(30, 0.8f, -24.5f));
+            add_box(w, v3(-30, -1, -30), v3(-28.5f, 1.2f, -18));
+            build_default(w);
+            for (float z = 100; z < 250; z += 12) { try_tree(w, 12, z, frange(6, 10), TREE_CONIFER, 2.0f); try_tree(w, -12, z + 6, frange(6, 10), TREE_CONIFER, 2.0f); }
+            for (float z = -80; z > -250; z -= 12) { try_tree(w, 12, z, frange(6, 10), TREE_CONIFER, 2.0f); try_tree(w, -12, z - 6, frange(6, 10), TREE_CONIFER, 2.0f); }
+        } else if (g_map == MAP_NEWYORK) build_newyork(w);
+        else if (g_map == MAP_AIRPORT) build_airport(w);
+        else build_lga(w);
+        // Forest on the hills, thicker further out; a few loners on the flat.
+        for (int i = 0; i < 2600 && w->ntree < g_tree0 + 1000; i++) {
+            float r = frange(95, 290), a = frange(0, 6.2831853f);
+            float x = r * cosf(a), z = r * sinf(a);
+            if (in_city(x, z) || in_airport(x, z)) continue;
+            if (frnd() > smooth01(90, 200, r) + 0.15f) continue;
+            int conifer = frnd() < 0.35f + 0.5f * smooth01(110, 220, r);
+            try_tree(w, x, z, conifer ? frange(8, 15) : frange(6, 10), conifer ? TREE_CONIFER : TREE_BROADLEAF, 3.2f);
+        }
+        for (int i = 0; i < 120; i++) {
+            float x = frange(-88, 88), z = frange(-88, 88);
+            if (x * x + z * z > 88 * 88 || in_city(x, z) || in_airport(x, z)) continue;
+            try_tree(w, x, z, frange(5, 9), frnd() < 0.7f ? TREE_BROADLEAF : TREE_CONIFER, 6.0f);
+        }
+        end_region();
     }
-    // Low barrier blocks scattered on the plaza.
-    add_box(w, v3(18, -1, -26), v3(30, 0.8f, -24.5f));
-    add_box(w, v3(-30, -1, -30), v3(-28.5f, 1.2f, -18));
-
-    if (g_map == MAP_NEWYORK) build_newyork(w);
-    else if (g_map == MAP_AIRPORT) build_airport(w);
-    else build_default(w);
-
-    // Roadside trees along the highway and the cross road, out in the country.
-    float crossNorth = g_map == MAP_DEFAULT ? 100.0f : 1e9f;
-    for (float x = 66; x < 250; x += 11) { try_tree(w, x, 14.5f + frange(-1, 1), frange(6, 9), TREE_BROADLEAF, 2.0f); try_tree(w, x + 5, -14.5f + frange(-1, 1), frange(6, 9), TREE_BROADLEAF, 2.0f); }
-    for (float x = -86; x > -250; x -= 11) { try_tree(w, x, 14.5f + frange(-1, 1), frange(6, 9), TREE_BROADLEAF, 2.0f); try_tree(w, x - 5, -14.5f + frange(-1, 1), frange(6, 9), TREE_BROADLEAF, 2.0f); }
-    for (float z = crossNorth; z < 250; z += 12) { try_tree(w, 12, z, frange(6, 10), TREE_CONIFER, 2.0f); try_tree(w, -12, z + 6, frange(6, 10), TREE_CONIFER, 2.0f); }
-    for (float z = -80; z > -250; z -= 12) { try_tree(w, 12, z, frange(6, 10), TREE_CONIFER, 2.0f); try_tree(w, -12, z - 6, frange(6, 10), TREE_CONIFER, 2.0f); }
-
-    // Forest on the hills, thicker further out; a few loners on the flat.
-    for (int i = 0; i < 2600 && w->ntree < 1024 - 40; i++) {
-        float r = frange(95, 290), a = frange(0, 6.2831853f);
-        float x = r * cosf(a), z = r * sinf(a);
-        if (in_city(x, z) || in_airport(x, z)) continue;
-        if (frnd() > smooth01(90, 200, r) + 0.15f) continue;
-        int conifer = frnd() < 0.35f + 0.5f * smooth01(110, 220, r);
-        try_tree(w, x, z, conifer ? frange(8, 15) : frange(6, 10), conifer ? TREE_CONIFER : TREE_BROADLEAF, 3.2f);
-    }
-    for (int i = 0; i < 120; i++) {
-        float x = frange(-88, 88), z = frange(-88, 88);
-        if (x * x + z * z > 88 * 88 || in_city(x, z) || in_airport(x, z)) continue;
-        try_tree(w, x, z, frange(5, 9), frnd() < 0.7f ? TREE_BROADLEAF : TREE_CONIFER, 6.0f);
+    // Roadside trees along the highway, out in the country (not through the proving ground).
+    rng_state = 777u;
+    for (float x = HWY_X0 + 20; x < HWY_X1 - 20; x += 11) {
+        if (x > -86 && x < 66) continue;
+        try_tree(w, x, 14.5f + frange(-1, 1), frange(6, 9), TREE_BROADLEAF, 2.0f);
+        try_tree(w, x + 5, -14.5f + frange(-1, 1), frange(6, 9), TREE_BROADLEAF, 2.0f);
     }
 
     world_build_grid(w);
@@ -2744,4 +2905,6 @@ void world_init(World *w, int map) {
         airframe_settle(w, &w->air[i]);
     }
     place_ducks(w);
+    pristine = malloc(sizeof *w);
+    if (pristine) memcpy(pristine, w, sizeof *w);
 }

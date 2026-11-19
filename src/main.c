@@ -58,12 +58,28 @@ static Color lit(Color c, V3 n, float k) {
 }
 
 // ------------------------------------------------------------- terrain ----
+// Region builders (street furniture, paint, lamps...) work in their region's own frame, as the maps
+// always did: while one runs, (rgX, rgZ) is where that frame sits, mb_push moves what it makes into the
+// world, and these look the world up for it. Everywhere else the offset is zero and they are plain lookups.
+static float rgX, rgZ;
+static float lth(float x, float z) { return terrain_height(x + rgX, z + rgZ); }
+static int lroad(float x, float z) { return road_at(x + rgX, z + rgZ); }
+static float lsea(float x, float z) { return sea_dist(x + rgX, z + rgZ); }
+static void region_frame(int r) { if (r < 0) { rgX = rgZ = 0; return; } rgX = region_get(r)->ox; rgZ = region_get(r)->oz; }
 
-#define CH_N 6          // chunks per side
-#define CH_CELLS 50     // cells per chunk side
-#define CELL 2.0f       // metres per cell  -> 600 m square world
-
-static Model chunks[CH_N * CH_N];
+// The ground near the regions and along the highway is meshed finely (2 m) in 100 m chunks; one coarse
+// sheet (50 m) covers everything else out to AP_FAR and ducks under the fine chunks. Chunks are 300 m
+// (151 x 151 vertices, under the 16-bit index limit) so the whole world is a few dozen draws.
+#define CH_CELLS 150    // cells per chunk side
+#define CELL 2.0f       // metres per cell
+#define CH_SIZE (CH_CELLS * CELL)
+#define FC_X0 -2400.0f  // the chunk grid
+#define FC_Z0 -400.0f
+#define FC_NX 19
+#define FC_NZ 6
+static unsigned char fineCell[FC_NZ][FC_NX];
+static Model chunkM[FC_NX * FC_NZ], chunkLo[FC_NX * FC_NZ];   // 2 m, and 10 m for far away
+static int chunkAt[FC_NX * FC_NZ], nChunks;
 
 static float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 static float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
@@ -74,18 +90,18 @@ static Color terrain_color(float x, float z, float y, V3 n) {
     float noise = 0.5f + 0.25f * sinf(x * 0.37f + 1.7f) * sinf(z * 0.41f) + 0.25f * sinf(x * 0.13f - z * 0.17f);
     if (x > 40 && x < 58 && fabsf(z) < 6.5f) { r = 0.72f; g = 0.66f; b = 0.55f; cover = 0.7f; }  // ramp
     else if (dirt_at(x, z)) { r = 0.55f; g = 0.42f; b = 0.28f; cover = 0.8f; }                  // dirt
-    else if (road_at(x, z) == 3) { r = 0.50f + 0.03f * noise; g = 0.47f; b = 0.44f; cover = 0.7f; }   // plaza paving
-    else if (road_at(x, z) == 4) { r = g = b = 0.24f + 0.03f * noise; cover = 0.25f; }                 // runway / taxiway asphalt
-    else if (road_at(x, z) == 5) { r = 0.60f + 0.03f * noise; g = 0.60f; b = 0.58f; cover = 0.5f; }    // apron concrete
-    else if (road_at(x, z) == 1) { r = g = b = 0.30f + 0.04f * noise; cover = 0.18f + 0.22f * noise; }   // highway (ploughed)
-    else if (road_at(x, z) == 2) { r = g = b = 0.27f + 0.03f * noise; cover = 0.25f + 0.25f * noise; }   // town street
-    else if (road_at(x + 2.2f, z) == 2 || road_at(x - 2.2f, z) == 2 || road_at(x, z + 2.2f) == 2 || road_at(x, z - 2.2f) == 2) {
+    else if (lroad(x, z) == 3) { r = 0.50f + 0.03f * noise; g = 0.47f; b = 0.44f; cover = 0.7f; }   // plaza paving
+    else if (lroad(x, z) == 4) { r = g = b = 0.24f + 0.03f * noise; cover = 0.25f; }                 // runway / taxiway asphalt
+    else if (lroad(x, z) == 5) { r = 0.60f + 0.03f * noise; g = 0.60f; b = 0.58f; cover = 0.5f; }    // apron concrete
+    else if (lroad(x, z) == 1) { r = g = b = 0.30f + 0.04f * noise; cover = 0.18f + 0.22f * noise; }   // highway (ploughed)
+    else if (lroad(x, z) == 2) { r = g = b = 0.27f + 0.03f * noise; cover = 0.25f + 0.25f * noise; }   // town street
+    else if (lroad(x + 2.2f, z) == 2 || lroad(x - 2.2f, z) == 2 || lroad(x, z + 2.2f) == 2 || lroad(x, z - 2.2f) == 2) {
         r = 0.50f; g = 0.49f; b = 0.47f; cover = 0.85f;                                          // pavement
     }
-    else if (map_has_broadway() && z > CITY_Z0 + 1) {
+    else if (in_midtown(x, z)) {
         r = 0.46f + 0.03f * noise; g = 0.45f + 0.03f * noise; b = 0.43f; cover = 0.85f;           // Midtown: paved kerb to kerb
     }
-    else if (sea_dist(x, z) > -7.0f) {                                                           // beach, then seabed
+    else if (lsea(x, z) > -7.0f) {                                                           // beach, then seabed
         float wet = fminf(fmaxf((AP_SEA_Y + 0.5f - y) / 2.5f, 0), 1);
         r = 0.74f - 0.44f * wet + 0.04f * noise; g = 0.69f - 0.36f * wet + 0.04f * noise; b = 0.53f - 0.22f * wet; cover = 0.5f;
     }
@@ -98,23 +114,46 @@ static Color terrain_color(float x, float z, float y, V3 n) {
         (void)y;
     }
     int gx = (int)lroundf(x / CELL), gz = (int)lroundf(z / CELL);
-    if (!grassy && (gx % 5 == 0 || gz % 5 == 0) && fabsf(x) < 1500 && fabsf(z) < 320) { r *= 0.93f; g *= 0.93f; b *= 0.93f; }  // 10 m grid for speed sense
+    if (!grassy && (gx % 5 == 0 || gz % 5 == 0) && fabsf(z) < 1100) { r *= 0.93f; g *= 0.93f; b *= 0.93f; }  // 10 m grid for speed sense
     Color base = {(unsigned char)fminf(255, r * 255), (unsigned char)fminf(255, g * 255), (unsigned char)fminf(255, b * 255), 255};
     base = snow_over(base, snowCover * cover * (0.92f + 0.08f * noise));
     return lit(base, n, 1.0f);
 }
 
-// The airport map reaches far beyond the 600 m detailed square: fine chunks carry on along the
-// runway causeway, and one coarse sheet covers everything else out to AP_FAR.
-#define EXT_X0 300.0f
-#define EXT_X1 1400.0f
-#define EXT_Z0 100.0f
-#define EXT_Z1 300.0f
 #define FAR_CELL 50.0f
-static int fine_terrain(float x, float z, float m) {      // inside the finely meshed area (shrunk by m)?
-    const float half = CH_N * CH_CELLS * CELL * 0.5f;
-    if (fabsf(x) <= half - m && fabsf(z) <= half - m) return 1;
-    return x >= EXT_X0 - 1 && x <= EXT_X1 - m && z >= EXT_Z0 + m && z <= EXT_Z1 - m;
+static int fine_at(float x, float z) {
+    int i = (int)floorf((x - FC_X0) / CH_SIZE), j = (int)floorf((z - FC_Z0) / CH_SIZE);
+    return i >= 0 && j >= 0 && i < FC_NX && j < FC_NZ && fineCell[j][i];
+}
+static int fine_terrain(float x, float z, float m) {      // inside the finely meshed area (shrunk by m; m < 0 grows it)?
+    if (m >= 0) return fine_at(x - m, z - m) && fine_at(x + m, z - m) && fine_at(x - m, z + m) && fine_at(x + m, z + m) && fine_at(x, z);
+    m = -m;
+    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (fine_at(x + a * m, z + b * m)) return 1;
+    return 0;
+}
+// Which chunks are fine: around each region (LaGuardia's is larger; the airport's carries on along its
+// causeway) and along the highway, leaving out open sea.
+static void fine_cells_init(void) {
+    float rects[NREGIONS + 2][4]; int nr = 0;
+    for (int r = 0; r < NREGIONS; r++) {
+        const Region *R = region_get(r);
+        float x0 = -300, x1 = 300, z0 = -300, z1 = 300;
+        if (R->map == MAP_LGA) { x0 = R->x0; x1 = R->x1; z0 = R->z0; z1 = R->z1; }
+        rects[nr][0] = R->ox + x0; rects[nr][1] = R->ox + x1; rects[nr][2] = R->oz + z0; rects[nr][3] = R->oz + z1; nr++;
+        if (R->map == MAP_AIRPORT) { rects[nr][0] = R->ox + 300; rects[nr][1] = R->ox + 1400; rects[nr][2] = R->oz + 100; rects[nr][3] = R->oz + 300; nr++; }
+    }
+    rects[nr][0] = HWY_X0 - 100; rects[nr][1] = HWY_X1 + 100; rects[nr][2] = -100; rects[nr][3] = 100; nr++;
+    memset(fineCell, 0, sizeof fineCell);
+    for (int j = 0; j < FC_NZ; j++)
+        for (int i = 0; i < FC_NX; i++) {
+            float x0 = FC_X0 + i * CH_SIZE, z0 = FC_Z0 + j * CH_SIZE;
+            int in = 0;
+            for (int k = 0; k < nr && !in; k++) in = x0 < rects[k][1] - 1 && x0 + CH_SIZE > rects[k][0] + 1 && z0 < rects[k][3] - 1 && z0 + CH_SIZE > rects[k][2] + 1;
+            if (!in) continue;
+            float shallow = 1e9f;                           // all of it well out to sea? (the coarse sheet will do)
+            for (int a = 0; a <= 12; a++) for (int b = 0; b <= 12; b++) shallow = fminf(shallow, lsea(x0 + a * CH_SIZE / 12, z0 + b * CH_SIZE / 12));
+            fineCell[j][i] = shallow < 40.0f;
+        }
 }
 
 // Value noise for laying out scenery (the same on every machine, unlike the shaders' noise).
@@ -132,9 +171,9 @@ static float sc_fbm(float x, float z) { return 0.57f * sc_noise(x, z) + 0.29f * 
 // Woodland cover (0..1) on the airport's outlying land: the ground shader darkens it and scenery trees stand on it.
 static float forest_mask(float x, float z) {
     if (fine_terrain(x, z, -30.0f)) return 0;
-    float sd = sea_dist(x, z);
+    float sd = lsea(x, z);
     if (sd > -30.0f) return 0;
-    float h = terrain_height(x, z) - AP_SEA_Y;
+    float h = lth(x, z) - AP_SEA_Y;
     if (h < 1.5f) return 0;
     return smoothk(0.43f, 0.57f, sc_fbm(x * 0.0035f, z * 0.0035f)) * smoothk(-30.0f, -120.0f, sd) * smoothk(1.5f, 6.0f, h);
 }
@@ -142,7 +181,7 @@ static float forest_mask(float x, float z) {
 static float coarse_height(float x, float z) {
     float gx = (x + AP_FAR) / FAR_CELL, gz = (z + AP_FAR) / FAR_CELL;
     float x0 = floorf(gx) * FAR_CELL - AP_FAR, z0 = floorf(gz) * FAR_CELL - AP_FAR, fx = gx - floorf(gx), fz = gz - floorf(gz);
-    float a = terrain_height(x0, z0), b = terrain_height(x0 + FAR_CELL, z0), c = terrain_height(x0, z0 + FAR_CELL), d = terrain_height(x0 + FAR_CELL, z0 + FAR_CELL);
+    float a = lth(x0, z0), b = lth(x0 + FAR_CELL, z0), c = lth(x0, z0 + FAR_CELL), d = lth(x0 + FAR_CELL, z0 + FAR_CELL);
     return fx + fz <= 1.0f ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
 }
 
@@ -158,7 +197,7 @@ static Model build_terrain(float x0, float z0, int cells, float cell, int coarse
     for (int j = 0; j < V; j++)
     for (int i = 0; i < V; i++) {
         int v = j * V + i;
-        float x = x0 + i * cell, z = z0 + j * cell, y = terrain_height(x, z);
+        float x = x0 + i * cell, z = z0 + j * cell, y = lth(x, z);
         V3 n = terrain_normal(x, z);
         Color c = terrain_color(x, z, y, n);
         // The coarse sheet ducks under the fine mesh, and sits a touch low along the seam.
@@ -180,13 +219,50 @@ static Model build_terrain(float x0, float z0, int cells, float cell, int coarse
     md.materials[0].shader = post_terrain_shader();
     return md;
 }
-static Model build_chunk(int cx, int cz) {
-    const float half = CH_N * CH_CELLS * CELL * 0.5f;
-    return build_terrain(-half + cx * CH_CELLS * CELL, -half + cz * CH_CELLS * CELL, CH_CELLS, CELL, 0);
+static Model farTerrain;
+static int hasFar;
+
+// The sea: a sheet at sea level over every 100 m square that has any sea in or near it.
+static Model seaModel;
+static int hasSea;
+static void build_sea(void) {
+    const float C = 100.0f, E = AP_FAR * 1.5f;
+    int n = (int)(2 * E / C), cap = 0, nv = 0;
+    float *v = NULL;
+    for (int j = 0; j < n; j++)
+        for (int i = 0; i < n; i++) {
+            float x0 = -E + i * C, z0 = -E + j * C, best = -1e9f;
+            for (int a = 0; a <= 2; a++) for (int b = 0; b <= 2; b++) best = fmaxf(best, lsea(x0 + a * C * 0.5f, z0 + b * C * 0.5f));
+            if (best < -60.0f) continue;
+            if (nv + 6 > cap) { cap = cap ? cap * 2 : 6144; v = MemRealloc(v, cap * 3 * sizeof(float)); }
+            const float q[6][2] = {{x0, z0}, {x0, z0 + C}, {x0 + C, z0 + C}, {x0, z0}, {x0 + C, z0 + C}, {x0 + C, z0}};
+            for (int k = 0; k < 6; k++) { v[nv * 3] = q[k][0]; v[nv * 3 + 1] = AP_SEA_Y; v[nv * 3 + 2] = q[k][1]; nv++; }
+        }
+    Mesh m = {0};
+    m.vertexCount = nv; m.triangleCount = nv / 3;
+    m.vertices = MemAlloc(nv * 3 * sizeof(float)); memcpy(m.vertices, v, nv * 3 * sizeof(float));
+    m.normals = MemAlloc(nv * 3 * sizeof(float));
+    m.colors = MemAlloc(nv * 4);
+    for (int k = 0; k < nv; k++) { m.normals[k * 3] = 0; m.normals[k * 3 + 1] = 1; m.normals[k * 3 + 2] = 0; m.colors[k * 4] = m.colors[k * 4 + 1] = m.colors[k * 4 + 2] = m.colors[k * 4 + 3] = 255; }
+    MemFree(v);
+    UploadMesh(&m, false);
+    seaModel = LoadModelFromMesh(m);
+    seaModel.materials[0].shader = post_water_shader();
+    hasSea = 1;
 }
-#define EXT_MAX 24
-static Model extChunk[EXT_MAX], farTerrain;
-static int nExt, hasFar;
+// Draw the fine chunks that can be seen: not behind the camera, not past the fog.
+static void draw_chunks(Camera3D cam) {
+    V3 e = v3(cam.position.x, cam.position.y, cam.position.z), f = vnorm(v3(cam.target.x - e.x, 0, cam.target.z - e.z));
+    for (int k = 0; k < nChunks; k++) {
+        int c = chunkAt[k], i = c % FC_NX, j = c / FC_NX;
+        float cx = FC_X0 + (i + 0.5f) * CH_SIZE - e.x, cz = FC_Z0 + (j + 0.5f) * CH_SIZE - e.z;
+        float d2 = cx * cx + cz * cz;
+        if (d2 > 4200.0f * 4200.0f) continue;
+        if (cx * f.x + cz * f.z < -0.75f * CH_SIZE && d2 > CH_SIZE * CH_SIZE && e.y < 400.0f) continue;
+        float near = fmaxf(fabsf(cx) - 0.5f * CH_SIZE, fabsf(cz) - 0.5f * CH_SIZE);
+        DrawModel(near < 650.0f || e.y > 250.0f ? chunkM[c] : chunkLo[c], (Vector3){0, 0, 0}, 1.0f, WHITE);
+    }
+}
 
 // ------------------------------------------------- static mesh builder ----
 // Flat-shaded, vertex-coloured triangles with lighting baked in (like the terrain).
@@ -201,7 +277,7 @@ static void mb_push(MeshB *m, V3 p, Color c) {
         m->v = MemRealloc(m->v, m->cap * 3 * sizeof(float));
         m->c = MemRealloc(m->c, m->cap * 4);
     }
-    m->v[m->n * 3] = p.x; m->v[m->n * 3 + 1] = p.y; m->v[m->n * 3 + 2] = p.z;
+    m->v[m->n * 3] = p.x + rgX; m->v[m->n * 3 + 1] = p.y; m->v[m->n * 3 + 2] = p.z + rgZ;
     m->c[m->n * 4] = c.r; m->c[m->n * 4 + 1] = c.g; m->c[m->n * 4 + 2] = c.b; m->c[m->n * 4 + 3] = mbStyle ? mbStyle : 255;
     m->n++;
 }
@@ -302,14 +378,14 @@ static Color scale_col(Color c, float k) {
 // Radial pool on the ground: bright centre fading to nothing at radius R.
 static void ground_pool(V3 c, float R, Color col) {
     Color off = {0, 0, 0, 255};
-    V3 cc = v3(c.x, terrain_height(c.x, c.z) + 0.05f, c.z);
+    V3 cc = v3(c.x, lth(c.x, c.z) + 0.05f, c.z);
     for (int k = 0; k < 14; k++) {
         float a0 = 6.2831853f * k / 14, a1 = 6.2831853f * (k + 1) / 14;
         V3 p0 = v3(c.x + cosf(a0) * R, 0, c.z + sinf(a0) * R), p1 = v3(c.x + cosf(a1) * R, 0, c.z + sinf(a1) * R);
-        p0.y = terrain_height(p0.x, p0.z) + 0.05f; p1.y = terrain_height(p1.x, p1.z) + 0.05f;
+        p0.y = lth(p0.x, p0.z) + 0.05f; p1.y = lth(p1.x, p1.z) + 0.05f;
         // Mid ring keeps the falloff soft instead of a linear cone.
         V3 m0 = vlerp(cc, p0, 0.5f), m1 = vlerp(cc, p1, 0.5f);
-        m0.y = terrain_height(m0.x, m0.z) + 0.05f; m1.y = terrain_height(m1.x, m1.z) + 0.05f;
+        m0.y = lth(m0.x, m0.z) + 0.05f; m1.y = lth(m1.x, m1.z) + 0.05f;
         Color mid = scale_col(col, 0.35f);
         mb_tri3(&POOL, cc, m0, m1, col, mid, mid);
         mb_tri3(&POOL, m0, p0, p1, mid, off, off);
@@ -362,11 +438,12 @@ static void pole_mesh(MeshB *m, float x, float z, float dx, float dz);
 static void street_lamp(MeshB *m, float x, float z, float dx, float dz) {
     (void)m;
     if (!poleCollect || nPoles >= MAX_POLES) return;
+    x += rgX; z += rgZ;                              // poles live in the world
     Pole *P = &poles[nPoles++];
     *P = (Pole){x, z, dx, dz, world_add_tree(poleWorld, x, z, 6.6f, TREE_POLE), 0, {0, 0}, {0, 0}, {0, 0}, -1, 0, {0}};
 }
 static void pole_mesh(MeshB *m, float x, float z, float dx, float dz) {
-    float g = terrain_height(x, z);
+    float g = lth(x, z);
     Color pole = {58, 60, 64, 255};
     box_shell(m, v3(x - 0.09f, g - 0.3f, z - 0.09f), v3(x + 0.09f, g + 6.6f, z + 0.09f), pole, pole);
     float hx = x + dx * 1.5f, hz = z + dz * 1.5f;
@@ -378,8 +455,9 @@ static void pole_mesh(MeshB *m, float x, float z, float dx, float dz) {
     ground_pool(v3(hx, 0, hz), 8.0f, scale_col(LAMP, 0.36f));
 }
 
-static int lamp_spot_ok(const World *w, float x, float z) {
-    float g = terrain_height(x, z);
+static int lamp_spot_ok(const World *w, float x, float z) {     // (x, z in the region being dressed)
+    float g = lth(x, z);
+    x += rgX; z += rgZ;
     return road_at(x, z) == 0 && !world_point_solid(w, v3(x, g + 1.0f, z)) &&
            !world_point_solid(w, v3(x + 0.6f, g + 1.0f, z)) && !world_point_solid(w, v3(x - 0.6f, g + 1.0f, z)) &&
            !world_point_solid(w, v3(x, g + 1.0f, z + 0.6f)) && !world_point_solid(w, v3(x, g + 1.0f, z - 0.6f));
@@ -454,17 +532,28 @@ static void build_wedge(MeshB *m, const Building *B) {
 static Model markings; static int hasMarkings;
 static void paint_rect(MeshB *m, float x0, float x1, float z0, float z1) {
     V3 a = v3(x0, 0, z0), b = v3(x1, 0, z0), c = v3(x1, 0, z1), d = v3(x0, 0, z1);
-    a.y = terrain_height(a.x, a.z) + 0.03f; b.y = terrain_height(b.x, b.z) + 0.03f;
-    c.y = terrain_height(c.x, c.z) + 0.03f; d.y = terrain_height(d.x, d.z) + 0.03f;
+    a.y = lth(a.x, a.z) + 0.03f; b.y = lth(b.x, b.z) + 0.03f;
+    c.y = lth(c.x, c.z) + 0.03f; d.y = lth(d.x, d.z) + 0.03f;
     mb_quad(m, a, b, c, d, (Color){222, 222, 214, 255}, v3((x0 + x1) * 0.5f, -10, (z0 + z1) * 0.5f));
 }
 static void build_markings_airport(MeshB *m);
 static void build_ny_paint(MeshB *m);
+static void build_markings_lga(MeshB *m);
+static void build_markings_ny(MeshB *m);
 static void build_markings(const World *w) {
+    (void)w;
     if (hasMarkings) { UnloadModel(markings); hasMarkings = 0; }
-    if (w->map == MAP_AIRPORT) { MeshB am = {0}; build_markings_airport(&am); markings = mb_model(&am); hasMarkings = 1; return; }
-    if (w->map != MAP_NEWYORK) return;
     MeshB m = {0};
+    region_frame(REG_AIRPORT); build_markings_airport(&m);
+    region_frame(REG_NEWYORK); build_markings_ny(&m);
+    region_frame(REG_LGA); build_markings_lga(&m);
+    region_frame(-1);
+    markings = mb_model(&m);
+    hasMarkings = 1;
+}
+// New York: crossings at every junction, lane lines and centre lines.
+static void build_markings_ny(MeshB *mp) {
+    #define m (*mp)
     float av[NY_NAV][2];
     const float (*st)[2] = NY_ST;
     for (int i = 0; i < NY_NAV; i++) { av[i][0] = NY_AV[i][0] - NY_AV[i][1]; av[i][1] = NY_AV[i][0] + NY_AV[i][1]; }
@@ -490,7 +579,7 @@ static void build_markings(const World *w) {
             for (float z = CITY_Z0 + 2; z < NY_GRID_Z - 3; z += 9) {
                 int junction = 0;
                 for (int j = 0; j < NY_NST; j++) if (z + 3 > st[j][0] - 4 && z < st[j][1] + 4) junction = 1;
-                if (!junction && road_at(x, z) != 3) paint_rect(&m, x - 0.08f, x + 0.08f, z, z + 3.0f);
+                if (!junction && lroad(x, z) != 3) paint_rect(&m, x - 0.08f, x + 0.08f, z, z + 3.0f);
             }
         }
     }
@@ -499,10 +588,9 @@ static void build_markings(const World *w) {
             float zc = (st[j][0] + st[j][1]) * 0.5f;
             int junction = 0;
             for (int i = 0; i < NY_NAV; i++) if (x + 3 > av[i][0] - 4 && x < av[i][1] + 4) junction = 1;
-            if (!junction && road_at(x, zc) == 2 && road_at(x + 3, zc) == 2) paint_rect(&m, x, x + 3.0f, zc - 0.08f, zc + 0.08f);
+            if (!junction && lroad(x, zc) == 2 && lroad(x + 3, zc) == 2) paint_rect(&m, x, x + 3.0f, zc - 0.08f, zc + 0.08f);
         }
-    markings = mb_model(&m);
-    hasMarkings = 1;
+    #undef m
 }
 
 // Animated LED screens on the facades around the bowtie (and all over the wedge tower).
@@ -531,12 +619,13 @@ static void add_screen(ScreenMesh *s, V3 ctr, V3 n, float W, float H, int seed, 
 }
 static void build_screens(const World *w) {
     if (hasScreens) { UnloadModel(screens); hasScreens = 0; }
-    if (w->map != MAP_NEWYORK) return;
+    const float tsx = TS_X + region_get(REG_NEWYORK)->ox, tsz = TS_Z + region_get(REG_NEWYORK)->oz;
     ScreenMesh sm = {0};
     MeshB pools = {0};
     for (int bi = 0; bi < w->nbld; bi++) {
         const Building *B = &w->bld[bi];
         if (B->kind == BLD_WAREHOUSE || B->kind == BLD_STEPS || B->kind == BLD_HOUSE) continue;
+        if (region_at(0.5f * (B->mn.x + B->mx.x), 0.5f * (B->mn.z + B->mx.z)) != REG_NEWYORK) continue;
         int wedge = B->kind == BLD_WEDGE;
         float Hb = B->mx.y - B->ground;
         rngScreen[bi].s = sm.n; rngScreenPool[bi].s = pools.n;
@@ -544,7 +633,7 @@ static void build_screens(const World *w) {
             V3 o, a, n; float len;
             facade(B, s, &o, &a, &n, &len);
             V3 fc = vadd(o, vscale(a, len * 0.5f));
-            V3 toC = v3(TS_X - fc.x, 0, TS_Z - fc.z);
+            V3 toC = v3(tsx - fc.x, 0, tsz - fc.z);
             float d = vlen(toC), facing = d > 1e-3f ? vdot(n, vscale(toC, 1.0f / d)) : 1;
             if (!wedge && (d > 105 || (facing < 0.2f && d > 30))) continue;
             bseed = B->seed * 7u + (unsigned)s * 131u;
@@ -679,7 +768,7 @@ static void build_hangar(MeshB *m, const Building *B) {
 
 // Tall apron floodlight mast.
 static void flood_mast(MeshB *m, float x, float z) {
-    float g = terrain_height(x, z);
+    float g = lth(x, z);
     Color pole = {120, 124, 130, 255};
     box_shell(m, v3(x - 0.25f, g - 0.3f, z - 0.25f), v3(x + 0.25f, g + 20.0f, z + 0.25f), pole, pole);
     box_shell(m, v3(x - 1.6f, g + 20.0f, z - 0.5f), v3(x + 1.6f, g + 21.2f, z + 0.5f), (Color){60, 62, 66, 255}, (Color){60, 62, 66, 255});
@@ -693,13 +782,15 @@ static void flood_mast(MeshB *m, float x, float z) {
 static void build_airport_extras(MeshB *m, const World *w) {
     for (int i = 0; i < w->nplanes; i++) {
         const Plane *P = &w->planes[i];
-        V3 nose = v3(P->x, terrain_height(P->x, P->z), P->z);
-        if (P->kind == AC_AIRLINER && P->dz > 0.5f && P->z < 100) {    // at a gate: jet bridge from the terminal to the forward door
+        if (region_at(P->x, P->z) != REG_AIRPORT) continue;
+        float px = P->x - rgX, pz = P->z - rgZ;                 // in the airport's frame
+        V3 nose = v3(px, lth(px, pz), pz);
+        if (P->kind == AC_AIRLINER && P->dz > 0.5f && pz < 100) {      // at a gate: jet bridge from the terminal to the forward door
             Color jb = {170, 174, 180, 255};
-            float bx = P->x - 6.0f, g = nose.y - 0.35f;     // the airframes sit 0.35 m low on their gear
-            box_shell(m, v3(bx - 1.3f, g + 3.6f, AP_TERM_Z1), v3(bx + 1.3f, g + 6.2f, P->z + 2.5f), jb, jb);
-            box_shell(m, v3(bx, g + 3.4f, P->z + 2.5f), v3(P->x - 1.9f, g + 6.0f, P->z + 6.5f), jb, jb);
-            box_shell(m, v3(bx - 0.6f, g, P->z + 1.5f), v3(bx + 0.6f, g + 3.6f, P->z + 2.5f), (Color){90, 92, 96, 255}, jb);
+            float bx = px - 6.0f, g = nose.y - 0.35f;       // the airframes sit 0.35 m low on their gear
+            box_shell(m, v3(bx - 1.3f, g + 3.6f, AP_TERM_Z1), v3(bx + 1.3f, g + 6.2f, pz + 2.5f), jb, jb);
+            box_shell(m, v3(bx, g + 3.4f, pz + 2.5f), v3(px - 1.9f, g + 6.0f, pz + 6.5f), jb, jb);
+            box_shell(m, v3(bx - 0.6f, g, pz + 1.5f), v3(bx + 0.6f, g + 3.6f, pz + 2.5f), (Color){90, 92, 96, 255}, jb);
         }
     }
     for (float x = -100; x <= 80; x += 30) flood_mast(m, x, 80.8f);
@@ -710,13 +801,13 @@ static void build_airport_extras(MeshB *m, const World *w) {
     // Helipad: edge lights (green, at night) round the touchdown circle, and a windsock.
     mbFlat = 1;
     for (int i = 0; i < 16; i++) {
-        float a = i * 0.3926991f, x = AP_HELI_X + 8.6f * cosf(a), z = AP_HELI_Z + 8.6f * sinf(a), g = terrain_height(x, z);
+        float a = i * 0.3926991f, x = AP_HELI_X + 8.6f * cosf(a), z = AP_HELI_Z + 8.6f * sinf(a), g = lth(x, z);
         box_shell(&GLOW, v3(x - 0.15f, g + 0.03f, z - 0.15f), v3(x + 0.15f, g + 0.28f, z + 0.15f), (Color){80, 255, 120, 255}, (Color){80, 255, 120, 255});
     }
     mbFlat = 0;
     ground_pool(v3(AP_HELI_X, 0, AP_HELI_Z), 12.0f, scale_col(LAMP, 0.18f));
     {
-        float x = AP_HELI_X - AP_HELI_HALF - 2.5f, z = AP_HELI_Z + AP_HELI_HALF - 1.0f, g = terrain_height(x, z);
+        float x = AP_HELI_X - AP_HELI_HALF - 2.5f, z = AP_HELI_Z + AP_HELI_HALF - 1.0f, g = lth(x, z);
         Color pole = {120, 124, 130, 255}, sock = {240, 110, 30, 255}, white = {235, 235, 235, 255};
         box_shell(m, v3(x - 0.06f, g, z - 0.06f), v3(x + 0.06f, g + 6.0f, z + 0.06f), pole, pole);
         for (int k = 0; k < 5; k++) {                   // bands, tapering, blowing east
@@ -731,7 +822,7 @@ static void build_airport_extras(MeshB *m, const World *w) {
         for (int row = 0; row < 2; row++)
             for (float x = parks[p][0] + 1.6f; x < parks[p][1] - 1.6f; x += 2.6f) {
                 if (brnd() < 0.3f) continue;
-                float z0 = row ? parks[p][3] - 5.0f : parks[p][2] + 0.6f, g = terrain_height(x, z0 + 2);
+                float z0 = row ? parks[p][3] - 5.0f : parks[p][2] + 0.6f, g = lth(x, z0 + 2);
                 Color c = scale_col(LIVERY[(int)(brnd() * 6)], 0.6f + 0.5f * brnd());
                 if (brnd() < 0.4f) c = (Color){(unsigned char)(170 + 60 * brnd()), (unsigned char)(170 + 60 * brnd()), (unsigned char)(175 + 60 * brnd()), 255};
                 box_shell(m, v3(x - 0.85f, g + 0.25f, z0 + 0.3f), v3(x + 0.85f, g + 0.95f, z0 + 4.4f), c, c);
@@ -739,7 +830,7 @@ static void build_airport_extras(MeshB *m, const World *w) {
             }
     // Airfield lighting (glows at dusk): runway edges white, thresholds green, taxiway edges blue, approach bars.
     mbFlat = 1;
-    #define LIGHT(x, z, col) box_shell(&GLOW, v3((x) - 0.18f, terrain_height(x, z) + 0.05f, (z) - 0.18f), v3((x) + 0.18f, terrain_height(x, z) + 0.4f, (z) + 0.18f), col, col)
+    #define LIGHT(x, z, col) box_shell(&GLOW, v3((x) - 0.18f, lth(x, z) + 0.05f, (z) - 0.18f), v3((x) + 0.18f, lth(x, z) + 0.4f, (z) + 0.18f), col, col)
     for (float x = AP_RWY_X0 + 2; x <= AP_RWY_X1 - 2; x += 30) { LIGHT(x, AP_RWY_Z0 + 0.6f, ((Color){255, 250, 230, 255})); LIGHT(x, AP_RWY_Z1 - 0.6f, ((Color){255, 250, 230, 255})); }
     for (float z = AP_RWY_Z0 + 1; z <= AP_RWY_Z1 - 1; z += 2.5f) { LIGHT(AP_RWY_X0 + 0.6f, z, ((Color){60, 255, 120, 255})); LIGHT(AP_RWY_X1 - 0.6f, z, ((Color){60, 255, 120, 255})); }
     for (float x = -AP_TWY_X; x <= AP_TWY_X; x += 25) { LIGHT(x, AP_TWY_Z0 - 0.6f, ((Color){60, 110, 255, 255})); LIGHT(x, AP_TWY_Z1 + 0.6f, ((Color){60, 110, 255, 255})); }
@@ -752,7 +843,7 @@ static void build_airport_extras(MeshB *m, const World *w) {
 // Runway, taxiway, apron and car-park paint.
 static void paint_c(MeshB *m, float x0, float x1, float z0, float z1, Color c) {
     V3 a = v3(x0, 0, z0), b = v3(x1, 0, z0), cc = v3(x1, 0, z1), d = v3(x0, 0, z1);
-    a.y = terrain_height(a.x, a.z) + 0.03f; b.y = terrain_height(b.x, b.z) + 0.03f; cc.y = terrain_height(cc.x, cc.z) + 0.03f; d.y = terrain_height(d.x, d.z) + 0.03f;
+    a.y = lth(a.x, a.z) + 0.03f; b.y = lth(b.x, b.z) + 0.03f; cc.y = lth(cc.x, cc.z) + 0.03f; d.y = lth(d.x, d.z) + 0.03f;
     mb_quad(m, a, b, cc, d, c, v3((x0 + x1) * 0.5f, -10, (z0 + z1) * 0.5f));
 }
 // A 7-segment digit. (u, v): across and up in the reader's frame; the reader faces +x (east) or -x.
@@ -823,7 +914,7 @@ static void build_markings_airport(MeshB *m) {
         float a0 = i * 0.1308997f, a1 = (i + 1) * 0.1308997f, r0 = 7.3f, r1 = 7.9f;
         V3 p[4] = {v3(hx + r0 * cosf(a0), 0, hz + r0 * sinf(a0)), v3(hx + r1 * cosf(a0), 0, hz + r1 * sinf(a0)),
                    v3(hx + r1 * cosf(a1), 0, hz + r1 * sinf(a1)), v3(hx + r0 * cosf(a1), 0, hz + r0 * sinf(a1))};
-        for (int k = 0; k < 4; k++) p[k].y = terrain_height(p[k].x, p[k].z) + 0.035f;
+        for (int k = 0; k < 4; k++) p[k].y = lth(p[k].x, p[k].z) + 0.035f;
         mb_quad(m, p[0], p[1], p[2], p[3], yellow, v3(hx, -10, hz));
     }
     paint_c(m, hx - 2.4f, hx + 2.4f, hz - 3.0f, hz - 2.0f, white); paint_c(m, hx - 2.4f, hx + 2.4f, hz + 2.0f, hz + 3.0f, white);   // H, upright for a pilot facing east
@@ -836,6 +927,223 @@ static void build_markings_airport(MeshB *m) {
         }
 }
 
+
+// ------------------------------------------------------------- LaGuardia ----
+
+// A concourse: a long glass pier of gates running north off a terminal, under a shallow barrel roof.
+static void build_concourse(MeshB *m, const Building *B) {
+    bseed = B->seed;
+    Color frame = {214, 216, 220, 255}, roof = {176, 180, 186, 255}, glass = {52, 70, 90, 255};
+    box_mat(m, B->mn, B->mx, frame, roof, WALL_CONCRETE);
+    float H = B->mx.y - B->ground, len = B->mx.z - B->mn.z, wdt = B->mx.x - B->mn.x;
+    winTrim = (Color){104, 110, 118, 255}; winBars = 1;
+    for (int s = 0; s <= 1; s++) {                          // the long sides: floor-to-roof glass, bay by bay
+        int nc = (int)(len / 3.2f);
+        for (int i = 0; i < nc; i++) window(m, B, s, i * 3.2f + 0.2f, 0.7f, 2.8f, H - 2.4f, 0.3f, glass);
+    }
+    int ne = (int)(wdt / 3.2f);                              // and the far end
+    for (int i = 0; i < ne; i++) window(m, B, 2, i * 3.2f + 0.3f, 0.7f, 2.8f, H - 2.4f, 0.3f, glass);
+    winTrim = (Color){0}; winBars = 0;
+    // Barrel roof: two shallow slopes along the length, with eaves.
+    float e = 0.8f, rt = B->mx.y + 2.4f, cx = 0.5f * (B->mn.x + B->mx.x);
+    V3 ref = v3(cx, B->mx.y - 2, 0.5f * (B->mn.z + B->mx.z));
+    mbStyle = WALL_METAL;
+    mb_quad(m, v3(B->mn.x - e, B->mx.y, B->mn.z), v3(B->mn.x - e, B->mx.y, B->mx.z + e), v3(cx, rt, B->mx.z + e), v3(cx, rt, B->mn.z), roof, ref);
+    mb_quad(m, v3(B->mx.x + e, B->mx.y, B->mn.z), v3(B->mx.x + e, B->mx.y, B->mx.z + e), v3(cx, rt, B->mx.z + e), v3(cx, rt, B->mn.z), roof, ref);
+    mbStyle = 0;
+    mb_tri(m, v3(B->mn.x - e, B->mx.y, B->mx.z + e), v3(B->mx.x + e, B->mx.y, B->mx.z + e), v3(cx, rt, B->mx.z + e), frame, ref);
+}
+
+// The Marine Air Terminal: a round Art Deco hall in buff brick, a band of blue-and-gold terracotta
+// (flying fish) under the parapet, tall windows all round, a smaller drum and a shallow dome on top.
+static void build_rotunda(MeshB *m, const Building *B) {
+    const int N = 28;
+    float cx = 0.5f * (B->mn.x + B->mx.x), cz = 0.5f * (B->mn.z + B->mx.z), R = 0.5f * (B->mx.x - B->mn.x);
+    float g = B->ground, top = B->mx.y, lo = B->mn.y;
+    Color wall = {222, 206, 172, 255}, band = {34, 66, 112, 255}, gold = {214, 170, 70, 255}, glass = {52, 68, 86, 255}, roof = {120, 126, 120, 255};
+    V3 ctr = v3(cx, g + 4, cz);
+    #define RP(k, r, y) v3(cx + (r) * cosf(6.2831853f * (k) / N), (y), cz + (r) * sinf(6.2831853f * (k) / N))
+    for (int k = 0; k < N; k++) {
+        mbStyle = WALL_BRICK;
+        mb_quad(m, RP(k, R, lo), RP(k + 1, R, lo), RP(k + 1, R, top), RP(k, R, top), wall, ctr);
+        mbStyle = 0;
+        float a0 = k + 0.22f, a1 = k + 0.78f;                // a tall window in every bay, two storeys
+        mbStyle = WALL_GLASS;
+        mb_quad(m, RP(a0, R + 0.04f, g + 1.2f), RP(a1, R + 0.04f, g + 1.2f), RP(a1, R + 0.04f, top - 4.2f), RP(a0, R + 0.04f, top - 4.2f), glass, ctr);
+        mbStyle = 0;
+        mb_quad(m, RP(k, R + 0.08f, top - 3.4f), RP(k + 1, R + 0.08f, top - 3.4f), RP(k + 1, R + 0.08f, top - 1.6f), RP(k, R + 0.08f, top - 1.6f), (k & 1) ? band : scale_col(band, 0.85f), ctr);
+        mb_quad(m, RP(k, R + 0.1f, top - 1.6f), RP(k + 1, R + 0.1f, top - 1.6f), RP(k + 1, R + 0.1f, top - 1.35f), RP(k, R + 0.1f, top - 1.35f), gold, ctr);
+        mb_quad(m, RP(k, R + 0.1f, top - 3.65f), RP(k + 1, R + 0.1f, top - 3.65f), RP(k + 1, R + 0.1f, top - 3.4f), RP(k, R + 0.1f, top - 3.4f), gold, ctr);
+        // The upper drum and its dome.
+        float r2 = R * 0.55f;
+        mbStyle = WALL_BRICK;
+        mb_quad(m, RP(k, r2, top), RP(k + 1, r2, top), RP(k + 1, r2, top + 4.0f), RP(k, r2, top + 4.0f), wall, v3(cx, top + 2, cz));
+        mbStyle = 0;
+        mb_quad(m, RP(k + 0.25f, r2 + 0.04f, top + 1.2f), RP(k + 0.75f, r2 + 0.04f, top + 1.2f), RP(k + 0.75f, r2 + 0.04f, top + 3.0f), RP(k + 0.25f, r2 + 0.04f, top + 3.0f), glass, v3(cx, top + 2, cz));
+        mb_tri(m, RP(k, R, top), RP(k + 1, R, top), RP(k + 1, r2, top), roof, v3(cx, top - 5, cz));
+        mb_tri(m, RP(k, R, top), RP(k + 1, r2, top), RP(k, r2, top), roof, v3(cx, top - 5, cz));
+        mb_tri(m, RP(k, r2, top + 4.0f), RP(k + 1, r2, top + 4.0f), v3(cx, top + 6.5f, cz), roof, v3(cx, top - 5, cz));
+    }
+    #undef RP
+    // Entrance on the south side: a portal and a lamp either side.
+    float zf = cz - R;
+    box_shell(m, v3(cx - 4.5f, g, zf - 3.0f), v3(cx + 4.5f, g + 5.2f, zf + 1.0f), wall, wall);
+    box_shell(m, v3(cx - 2.2f, g, zf - 3.05f), v3(cx + 2.2f, g + 3.6f, zf - 2.9f), (Color){70, 54, 38, 255}, (Color){70, 54, 38, 255});
+    box_shell(m, v3(cx - 4.7f, g + 5.2f, zf - 3.2f), v3(cx + 4.7f, g + 5.8f, zf + 1.0f), gold, gold);
+    mbFlat = 1;
+    for (int sd = -1; sd <= 1; sd += 2) box_shell(&GLOW, v3(cx + sd * 3.6f - 0.25f, g + 2.6f, zf - 3.4f), v3(cx + sd * 3.6f + 0.25f, g + 3.4f, zf - 3.0f), LAMP, LAMP);
+    mbFlat = 0;
+    ground_pool(v3(cx, 0, zf - 6.0f), 7.0f, scale_col(LAMP, 0.35f));
+}
+
+// A jet bridge from a concourse wall out to an airliner's forward door (f: the way the airliner faces).
+static void jet_bridge(MeshB *m, V3 nose, V3 f, float wallDist) {
+    Color jb = {170, 174, 180, 255}, dark = {90, 92, 96, 255};
+    V3 left = v3(f.z, 0, -f.x);
+    float g = nose.y - 0.35f;
+    V3 a = vadd(vadd(nose, vscale(f, wallDist)), vscale(left, 6.0f)), b = vadd(vsub(nose, vscale(f, 2.5f)), vscale(left, 6.0f));
+    box_shell(m, v3(fminf(a.x, b.x) - 1.3f * fabsf(left.x), g + 3.6f, fminf(a.z, b.z) - 1.3f * fabsf(left.z)),
+              v3(fmaxf(a.x, b.x) + 1.3f * fabsf(left.x), g + 6.2f, fmaxf(a.z, b.z) + 1.3f * fabsf(left.z)), jb, jb);
+    V3 c = vadd(vsub(nose, vscale(f, 2.5f)), vscale(left, 1.9f)), d = vadd(vsub(nose, vscale(f, 6.5f)), vscale(left, 6.0f));
+    box_shell(m, v3(fminf(c.x, d.x), g + 3.4f, fminf(c.z, d.z)), v3(fmaxf(c.x, d.x), g + 6.0f, fmaxf(c.z, d.z)), jb, jb);
+    box_shell(m, v3(b.x - 0.6f, g, b.z - 0.6f), v3(b.x + 0.6f, g + 3.6f, b.z + 0.6f), dark, jb);
+}
+
+static void build_lga_extras(MeshB *m, const World *w) {
+    for (int i = 0; i < w->nplanes; i++) {                  // jet bridges to the airliners at the gates
+        const Plane *P = &w->planes[i];
+        if (P->kind != AC_AIRLINER || region_at(P->x, P->z) != REG_LGA) continue;
+        float px = P->x - rgX, pz = P->z - rgZ;
+        jet_bridge(m, v3(px, lth(px, pz), pz), v3(-P->dx, 0, -P->dz), 6.0f);
+    }
+    const float masts[][2] = {{-55, 221}, {40, 221}, {105, 221}, {250, 218}, {320, 216}, {450, 216}, {510, 290}, {-250, 222}, {-390, 424}, {-300, 300}};
+    for (int i = 0; i < (int)(sizeof masts / sizeof masts[0]); i++) flood_mast(m, masts[i][0], masts[i][1]);
+    {   // a windsock by the runway crossing
+        float x = 664, z = 420, g = lth(x, z);
+        Color pole = {120, 124, 130, 255}, sock = {240, 110, 30, 255}, white = {235, 235, 235, 255};
+        box_shell(m, v3(x - 0.06f, g, z - 0.06f), v3(x + 0.06f, g + 6.0f, z + 0.06f), pole, pole);
+        for (int k = 0; k < 5; k++) {
+            float z0 = z + 0.1f + k * 0.62f, r0 = 0.42f - k * 0.06f;
+            box_shell(m, v3(x - r0, g + 5.85f - r0, z0), v3(x + r0, g + 5.85f + r0, z0 + 0.62f), k & 1 ? white : sock, k & 1 ? white : sock);
+        }
+    }
+    bseed = 4242u;                                           // cars in the car parks
+    const float parks[3][4] = {{-160, -40, 96, 150}, {40, 200, 96, 150}, {280, 440, 96, 150}};
+    for (int p = 0; p < 3; p++)
+        for (float z0 = parks[p][2] + 0.6f; z0 + 4.6f < parks[p][3]; z0 += 13.0f)
+            for (float x = parks[p][0] + 1.6f; x < parks[p][1] - 1.6f; x += 2.6f) {
+                if (brnd() < 0.35f) continue;
+                float g = lth(x, z0 + 2);
+                Color c = scale_col(LIVERY[(int)(brnd() * 6)], 0.6f + 0.5f * brnd());
+                if (brnd() < 0.4f) c = (Color){(unsigned char)(170 + 60 * brnd()), (unsigned char)(170 + 60 * brnd()), (unsigned char)(175 + 60 * brnd()), 255};
+                box_shell(m, v3(x - 0.85f, g + 0.25f, z0 + 0.3f), v3(x + 0.85f, g + 0.95f, z0 + 4.4f), c, c);
+                box_shell(m, v3(x - 0.75f, g + 0.95f, z0 + 1.4f), v3(x + 0.75f, g + 1.45f, z0 + 3.4f), (Color){45, 55, 68, 255}, c);
+            }
+    // Airfield lighting: runway edges white, thresholds green, taxiway edges blue, approach bars to 13.
+    mbFlat = 1;
+    #define LIGHT(x, z, col) box_shell(&GLOW, v3((x) - 0.18f, lth(x, z) + 0.05f, (z) - 0.18f), v3((x) + 0.18f, lth(x, z) + 0.4f, (z) + 0.18f), col, col)
+    const Color WH = {255, 250, 230, 255}, GR = {60, 255, 120, 255}, BL = {60, 110, 255, 255};
+    for (float x = LG_R1_X0 + 2; x <= LG_R1_X1 - 2; x += 30) { LIGHT(x, LG_R1_Z0 + 0.6f, WH); LIGHT(x, LG_R1_Z1 - 0.6f, WH); }
+    for (float z = LG_R1_Z0 + 1; z <= LG_R1_Z1 - 1; z += 2.5f) { LIGHT(LG_R1_X0 + 0.6f, z, GR); LIGHT(LG_R1_X1 - 0.6f, z, GR); }
+    for (float z = LG_R2_Z0 + 2; z <= LG_R2_Z1 - 2; z += 30) { if (z > LG_R1_Z0 - 2 && z < LG_R1_Z1 + 2) continue; LIGHT(LG_R2_X0 + 0.6f, z, WH); LIGHT(LG_R2_X1 - 0.6f, z, WH); }
+    for (float x = LG_R2_X0 + 1; x <= LG_R2_X1 - 1; x += 2.5f) { LIGHT(x, LG_R2_Z0 + 0.6f, GR); LIGHT(x, LG_R2_Z1 - 0.6f, GR); }
+    for (float x = LG_TWA_X0 + 2; x <= LG_TWA_X1 - 2; x += 25) { LIGHT(x, LG_TWA_Z0 - 0.6f, BL); LIGHT(x, LG_TWA_Z1 + 0.6f, BL); }
+    for (float z = LG_TWB_Z0 + 2; z <= LG_TWA_Z0 - 2; z += 25) { LIGHT(LG_TWB_X0 - 0.6f, z, BL); LIGHT(LG_TWB_X1 + 0.6f, z, BL); }
+    for (float x = LG_R1_X0 - 8; x > LG_R1_X0 - 120; x -= 9)
+        for (float dz = -4; dz <= 4; dz += 2) LIGHT(x, 0.5f * (LG_R1_Z0 + LG_R1_Z1) + dz, WH);
+    #undef LIGHT
+    mbFlat = 0;
+}
+
+// A 7-segment digit read by a pilot heading north (+z) or south, at (xLeft, z) its lower-left corner.
+static void paint_digit_z(MeshB *m, int dgt, float xLeft, float z, int north) {
+    static const unsigned char SEG[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+    const float W = 7.0f, H = 12.0f, t = 1.2f;
+    const float r[7][4] = {{0, W, H - t, H}, {W - t, W, H / 2, H}, {W - t, W, 0, H / 2}, {0, W, 0, t}, {0, t, 0, H / 2}, {0, t, H / 2, H}, {0, W, H / 2 - t / 2, H / 2 + t / 2}};
+    Color white = {225, 225, 220, 255};
+    for (int sgm = 0; sgm < 7; sgm++) {
+        if (!(SEG[dgt] >> sgm & 1)) continue;
+        float u0 = r[sgm][0], u1 = r[sgm][1], v0 = r[sgm][2], v1 = r[sgm][3];
+        if (north) paint_c(m, xLeft - u1, xLeft - u0, z + v0, z + v1, white);     // heading north, their right is -x
+        else paint_c(m, xLeft + u0, xLeft + u1, z - v1, z - v0, white);
+    }
+}
+static void build_markings_lga(MeshB *m) {
+    Color white = {225, 225, 220, 255}, yellow = {230, 190, 40, 255};
+    // Runway 13/31, along x.
+    float zc = 0.5f * (LG_R1_Z0 + LG_R1_Z1);
+    paint_c(m, LG_R1_X0 + 1, LG_R1_X1 - 1, LG_R1_Z0 + 1.0f, LG_R1_Z0 + 1.9f, white);
+    paint_c(m, LG_R1_X0 + 1, LG_R1_X1 - 1, LG_R1_Z1 - 1.9f, LG_R1_Z1 - 1.0f, white);
+    for (float x = LG_R1_X0 + 40; x < LG_R1_X1 - 70; x += 50) if (x + 30 < LG_R2_X0 - 4 || x > LG_R2_X1 + 4) paint_c(m, x, x + 30, zc - 0.45f, zc + 0.45f, white);
+    for (int end = 0; end < 2; end++) {
+        float x0 = end ? LG_R1_X1 - 33 : LG_R1_X0 + 3;
+        for (int b = 0; b < 6; b++) {
+            float z = zc + 2.5f + b * 2.4f;
+            paint_c(m, x0, x0 + 30, z, z + 1.5f, white);
+            paint_c(m, x0, x0 + 30, 2 * zc - z - 1.5f, 2 * zc - z, white);
+        }
+    }
+    paint_digit(m, 1, LG_R1_X0 + 40, zc - 8.0f, 1); paint_digit(m, 3, LG_R1_X0 + 40, zc + 1.0f, 1);   // "13" heading east
+    paint_digit(m, 3, LG_R1_X1 - 40, zc + 8.0f, 0); paint_digit(m, 1, LG_R1_X1 - 40, zc - 1.0f, 0);   // "31" heading west
+    // Runway 4/22, along z (its paint stops where it crosses 13/31).
+    float xc = 0.5f * (LG_R2_X0 + LG_R2_X1);
+    for (int sd = 0; sd < 2; sd++) {
+        float x0 = sd ? LG_R2_X1 - 1.9f : LG_R2_X0 + 1.0f;
+        paint_c(m, x0, x0 + 0.9f, LG_R2_Z0 + 1, LG_R1_Z0 - 1, white);
+        paint_c(m, x0, x0 + 0.9f, LG_R1_Z1 + 1, LG_R2_Z1 - 1, white);
+    }
+    for (float z = LG_R2_Z0 + 40; z < LG_R2_Z1 - 70; z += 50) if (z + 30 < LG_R1_Z0 - 4 || z > LG_R1_Z1 + 4) paint_c(m, xc - 0.45f, xc + 0.45f, z, z + 30, white);
+    for (int end = 0; end < 2; end++) {
+        float z0 = end ? LG_R2_Z1 - 33 : LG_R2_Z0 + 3;
+        for (int b = 0; b < 6; b++) {
+            float x = xc + 2.5f + b * 2.4f;
+            paint_c(m, x, x + 1.5f, z0, z0 + 30, white);
+            paint_c(m, 2 * xc - x - 1.5f, 2 * xc - x, z0, z0 + 30, white);
+        }
+    }
+    paint_digit_z(m, 4, xc + 3.5f, LG_R2_Z0 + 40, 1);                                                  // "4" heading north
+    paint_digit_z(m, 2, xc - 8.0f, LG_R2_Z1 - 40, 0); paint_digit_z(m, 2, xc + 1.0f, LG_R2_Z1 - 40, 0);   // "22" heading south
+    // Taxiways: centrelines, connectors, holding positions.
+    float tz = 0.5f * (LG_TWA_Z0 + LG_TWA_Z1), tx = 0.5f * (LG_TWB_X0 + LG_TWB_X1);
+    paint_c(m, LG_TWA_X0 + 2, tx, tz - 0.15f, tz + 0.15f, yellow);
+    paint_c(m, tx - 0.15f, tx + 0.15f, LG_TWB_Z0 + 2, tz, yellow);
+    const float cx[3] = {-366, 0, 330};
+    for (int i = 0; i < 3; i++) {
+        paint_c(m, cx[i] - 0.15f, cx[i] + 0.15f, tz, LG_R1_Z0, yellow);
+        paint_c(m, cx[i] - 5.5f, cx[i] + 5.5f, LG_R1_Z0 - 6.0f, LG_R1_Z0 - 5.7f, yellow);
+        paint_c(m, cx[i] - 5.5f, cx[i] + 5.5f, LG_R1_Z0 - 5.2f, LG_R1_Z0 - 4.9f, yellow);
+    }
+    const float cz[2] = {130, 306};
+    for (int i = 0; i < 2; i++) {
+        paint_c(m, tx, LG_R2_X0, cz[i] - 0.15f, cz[i] + 0.15f, yellow);
+        paint_c(m, LG_R2_X0 - 6.0f, LG_R2_X0 - 5.7f, cz[i] - 5.5f, cz[i] + 5.5f, yellow);
+        paint_c(m, LG_R2_X0 - 5.2f, LG_R2_X0 - 4.9f, cz[i] - 5.5f, cz[i] + 5.5f, yellow);
+    }
+    paint_c(m, LG_APRON_X0, LG_APRON_X1, LG_APRON_Z1 - 0.6f, LG_APRON_Z1 - 0.3f, yellow);   // apron edge
+    for (int g = 0; g < LG_NGATES; g++) {                     // lead-in lines and stop bars at the gates
+        float nx = LG_GATES[g][0], nz = LG_GATES[g][1], d = LG_GATES[g][2];
+        float a = nx + d * 1.0f, b = nx + d * 48.0f;
+        paint_c(m, fminf(a, b), fmaxf(a, b), nz - 0.15f, nz + 0.15f, yellow);
+        paint_c(m, nx - d * 0.8f - 0.15f, nx - d * 0.8f + 0.15f, nz - 2.0f, nz + 2.0f, yellow);
+    }
+    const float parks[3][4] = {{-160, -40, 96, 150}, {40, 200, 96, 150}, {280, 440, 96, 150}};
+    for (int p = 0; p < 3; p++)                               // car-park bays
+        for (float z0 = parks[p][2] + 0.3f; z0 + 5.0f < parks[p][3]; z0 += 13.0f)
+            for (float x = parks[p][0] + 0.3f; x < parks[p][1]; x += 2.6f) paint_c(m, x, x + 0.12f, z0, z0 + 5.0f, white);
+}
+
+// Lamps along the frontage road, the access roads, and the streets of Queens.
+static void place_lamps_lga(MeshB *m, const World *w) {
+    for (float x = -455; x < 490; x += 20) if (lamp_spot_ok(w, x, LG_FRONT_Z0 - 0.7f)) street_lamp(m, x, LG_FRONT_Z0 - 0.7f, 0, 1);
+    for (float z = 20; z < LG_FRONT_Z0 - 4; z += 22) {
+        if (lamp_spot_ok(w, -214.7f, z)) street_lamp(m, -214.7f, z, 1, 0);
+        if (lamp_spot_ok(w, 494.7f, z + 11)) street_lamp(m, 494.7f, z + 11, -1, 0);
+    }
+    for (float x = -400; x < 420; x += 26) {
+        if (lamp_spot_ok(w, x, -61.3f)) street_lamp(m, x, -61.3f, 0, 1);
+        if (lamp_spot_ok(w, x + 13, -50.7f)) street_lamp(m, x + 13, -50.7f, 0, -1);
+    }
+}
 
 // ------------------------------------------------------------- New York ----
 // Buildings here are plain boxes whose walls carry a facade style for the city shader (render.c), so a
@@ -948,11 +1256,11 @@ static const float NYBZ[10][2] = {{14, 44}, {50, 72}, {78, 100}, {106, 124}, {13
 
 static float nyh(float a, float b) { float s = sinf(a * 12.9898f + b * 78.233f) * 43758.5453f; return s - floorf(s); }
 static int ny_walk_ok(const World *w, float x, float z) {       // on the pavement: not road, plaza, Broadway or a building
-    return road_at(x, z) == 0 && broadway_dist(x, z) > BW_HALF + 1.0f && !world_point_solid(w, v3(x, 1.0f, z));
+    return lroad(x, z) == 0 && broadway_dist(x, z) > BW_HALF + 1.0f && !world_point_solid(w, v3(x, 1.0f, z));
 }
 // One piece of street furniture at (x, z); `ax`/`az` point along the kerb.
 static void ny_item(MeshB *m, int kind, float x, float z, float ax, float az, float h) {
-    float g = terrain_height(x, z);
+    float g = lth(x, z);
     switch (kind) {
     case 0: {                                   // fire hydrant
         Color c = h < 0.5f ? (Color){176, 40, 32, 255} : (Color){190, 150, 30, 255};
@@ -1025,7 +1333,7 @@ static void build_ny_street(MeshB *m, const World *w) {
     // Subway entrances by the square: green railings round a stairwell, a globe lamp on each newel.
     const float sub[3][3] = {{-11.5f, 55.5f, 1}, {11.5f, 82.5f, -1}, {-51.5f, 54.0f, 1}};
     for (int k = 0; k < 3; k++) {
-        float x = sub[k][0], z = sub[k][1], g = terrain_height(x, z);
+        float x = sub[k][0], z = sub[k][1], g = lth(x, z);
         Color grn = {30, 84, 58, 255}, dark = {22, 22, 24, 255};
         if (!ny_walk_ok(w, x, z)) continue;
         box_shell(m, v3(x - 0.75f, g + 0.01f, z - 2.2f), v3(x + 0.75f, g + 0.03f, z + 2.2f), dark, dark);
@@ -1053,7 +1361,7 @@ static void build_ny_paint(MeshB *m) {
     for (int a = 0; a < NY_NAV; a++)
         for (float z = 20; z < NY_GRID_Z - 6; z += 23) {
             float x = NY_AV[a][0] + (nyh(a, z) - 0.5f) * NY_AV[a][1];
-            if (road_at(x, z) != 2) continue;
+            if (lroad(x, z) != 2) continue;
             paint_c(m, x - 0.42f, x + 0.42f, z - 0.42f, z + 0.42f, iron);
             paint_c(m, x - 0.30f, x + 0.30f, z - 0.30f, z + 0.30f, (Color){58, 58, 60, 255});
         }
@@ -1069,6 +1377,8 @@ static void build_building(MeshB *m, const Building *B) {
     if (B->kind == BLD_TERMINAL) { build_terminal(m, B); return; }
     if (B->kind == BLD_ATC) { build_atc(m, B); return; }
     if (B->kind == BLD_HANGAR) { build_hangar(m, B); return; }
+    if (B->kind == BLD_CONCOURSE) { build_concourse(m, B); return; }
+    if (B->kind == BLD_ROTUNDA) { build_rotunda(m, B); return; }
     if (cityMap == MAP_NEWYORK && (B->kind == BLD_TOWER || B->kind == BLD_APARTMENT || B->kind == BLD_SHOP)) { build_ny_building(m, B); return; }
     bseed = B->seed;
     int city = B->kind == BLD_APARTMENT || B->kind == BLD_TOWER;
@@ -1245,9 +1555,16 @@ static void place_lamps_airport(MeshB *m, const World *w) {
 static void place_poles(World *w) {
     for (int i = 0; i < nPoles; i++) if (poles[i].hasFallen) UnloadModel(poles[i].fallen);
     nPoles = 0; poleCollect = 1; poleWorld = w;
-    if (w->map == MAP_NEWYORK) place_lamps_newyork(NULL, w);
-    else if (w->map == MAP_AIRPORT) place_lamps_airport(NULL, w);
-    else place_street_lamps(NULL, w);
+    for (int r = 0; r < NREGIONS; r++) {
+        region_frame(r);
+        switch (region_get(r)->map) {
+            case MAP_NEWYORK: place_lamps_newyork(NULL, w); break;
+            case MAP_AIRPORT: place_lamps_airport(NULL, w); break;
+            case MAP_LGA: place_lamps_lga(NULL, w); break;
+            default: place_street_lamps(NULL, w); break;
+        }
+    }
+    region_frame(-1);
     poleCollect = 0;
     for (int i = 0; i < MAX_SIGNALS; i++) sigPole[i] = -1;
     for (int i = 0; i < traffic_signal_count() && i < MAX_SIGNALS && nPoles < MAX_POLES; i++) {     // traffic signal posts
@@ -1261,10 +1578,11 @@ static void place_poles(World *w) {
 
 static Model build_city(const World *w, Model *glow, Model *pool) {
     MeshB m = {0};
-    cityMap = w->map;
     memset(rngScreen, 0, sizeof rngScreen); memset(rngScreenPool, 0, sizeof rngScreenPool);
     for (int i = 0; i < w->nbld; i++) {
         rngCity[i].s = m.n; rngGlow[i].s = GLOW.n; rngPool[i].s = POOL.n;
+        int r = region_at(0.5f * (w->bld[i].mn.x + w->bld[i].mx.x), 0.5f * (w->bld[i].mn.z + w->bld[i].mx.z));
+        cityMap = region_get(r)->map;
         build_building(&m, &w->bld[i]);
         rngCity[i].e = m.n; rngGlow[i].e = GLOW.n; rngPool[i].e = POOL.n;
     }
@@ -1275,8 +1593,10 @@ static Model build_city(const World *w, Model *glow, Model *pool) {
         if (!P->gone) { if (P->sig >= 0) signal_mesh(&m, P->sig, v3(0, 0, 0)); else pole_mesh(&m, P->x, P->z, P->dx, P->dz); }
         P->c.e = m.n; P->g.e = GLOW.n; P->p.e = POOL.n;
     }
-    if (w->map == MAP_NEWYORK) build_ny_street(&m, w);
-    else if (w->map == MAP_AIRPORT) build_airport_extras(&m, w);
+    region_frame(REG_NEWYORK); build_ny_street(&m, w);
+    region_frame(REG_AIRPORT); build_airport_extras(&m, w);
+    region_frame(REG_LGA); build_lga_extras(&m, w);
+    region_frame(-1);
     build_screens(w);                                   // also adds the screens' street glow to POOL
     *glow = mb_model(&GLOW);
     *pool = mb_model(&POOL);
@@ -1333,6 +1653,9 @@ static void mb_blob(MeshB *m, V3 ctr, float rx, float ry, Color col, unsigned se
 typedef struct { float *v, *t; unsigned char *c; int n, cap; } TreeB;
 static TreeB treeProto[2][TREE_VARIANTS];
 static Model treeModel[2][TREE_VARIANTS];
+static TreeB pineProto[TREE_VARIANTS];          // by the airport's warm coast, umbrella pines stand in for firs
+static Model pineModel[TREE_VARIANTS];
+static int tree_pine(const Tree *t) { return t->kind == TREE_CONIFER && region_at(t->x, t->z) == REG_AIRPORT; }
 static Texture2D leafTex;
 static unsigned tbSeed;
 static float tb_rnd(void) { tbSeed = tbSeed * 1664525u + 1013904223u; return (tbSeed >> 8) / 16777216.0f; }
@@ -1518,20 +1841,20 @@ static void tb_fir(TreeB *m, float H, Color bark, Color leaf, unsigned seed) {
     }
 }
 
-static void build_trees(int map) {
+static void build_trees(void) {
     build_leaf_texture();
     Color bark = {104, 96, 86, 255}, pine = {100, 84, 70, 255}, firBark = {84, 62, 46, 255};
     Color oakLeaf = {66, 96, 46, 255}, pineLeaf = {50, 84, 44, 255}, firLeaf = {40, 74, 48, 255};
     for (int v = 0; v < TREE_VARIANTS; v++) {
-        tb_free(&treeProto[TREE_BROADLEAF][v]); tb_free(&treeProto[TREE_CONIFER][v]);
+        tb_free(&treeProto[TREE_BROADLEAF][v]); tb_free(&treeProto[TREE_CONIFER][v]); tb_free(&pineProto[v]);
         // White oak: a short stout trunk and a crown as wide as the tree is tall.
         float w = 0.50f + 0.05f * v, hgt = 0.34f - 0.02f * v;
         tb_oak(&treeProto[TREE_BROADLEAF][v], BROADLEAF_H * (0.27f + 0.03f * v), v3(0, BROADLEAF_H * 0.61f, 0), v3(BROADLEAF_H * w, BROADLEAF_H * hgt, BROADLEAF_H * w),
                0.27f, bark, oakLeaf, 101u + 977u * v, 5, 46);
-        if (map == MAP_AIRPORT)                     // a warm coast: umbrella pines instead of firs
-            tb_oak(&treeProto[TREE_CONIFER][v], CONIFER_H * (0.60f + 0.03f * v), v3(0, CONIFER_H * 0.82f, 0), v3(CONIFER_H * 0.36f, CONIFER_H * 0.15f, CONIFER_H * 0.36f),
+        tb_oak(&pineProto[v], CONIFER_H * (0.60f + 0.03f * v), v3(0, CONIFER_H * 0.82f, 0), v3(CONIFER_H * 0.36f, CONIFER_H * 0.15f, CONIFER_H * 0.36f),
                    0.25f, pine, pineLeaf, 303u + 577u * v, 5, 30);
-        else tb_fir(&treeProto[TREE_CONIFER][v], CONIFER_H, firBark, firLeaf, 505u + 131u * v);
+        tb_fir(&treeProto[TREE_CONIFER][v], CONIFER_H, firBark, firLeaf, 505u + 131u * v);
+        pineModel[v] = tb_model(&pineProto[v]);
         treeModel[TREE_BROADLEAF][v] = tb_model(&treeProto[TREE_BROADLEAF][v]);
         treeModel[TREE_CONIFER][v] = tb_model(&treeProto[TREE_CONIFER][v]);
     }
@@ -1555,7 +1878,7 @@ static int nScVil, nScRoad;
 static unsigned scRng;
 static float sc_rnd(void) { scRng = scRng * 1664525u + 1013904223u; return (scRng >> 8) / 16777216.0f; }
 static float sc_range(float a, float b) { return a + (b - a) * sc_rnd(); }
-static float sc_ground(float x, float z) { return fine_terrain(x, z, 0) ? terrain_height(x, z) : coarse_height(x, z); }
+static float sc_ground(float x, float z) { return fine_terrain(x, z, 0) ? lth(x, z) : coarse_height(x, z); }
 
 // A house: plastered walls sunk into the slope, and a pitched tile roof along its longer side.
 static void sc_house(MeshB *m, float cx, float cz, float yaw, float w, float d, float h, Color wall, Color roof) {
@@ -1597,19 +1920,19 @@ static void sc_flush_trees(MeshB *m) {
 static void build_scenery(const World *w) {
     if (hasScenery) { for (int i = 0; i < nScTrees; i++) UnloadModel(scTrees[i]); UnloadModel(scTown); UnloadModel(scRoads); }
     hasScenery = 0; nScTrees = 0; nScVil = 0; nScRoad = 0;
-    if (w->map != MAP_AIRPORT) return;
+    (void)w;
     scRng = 20261116u;
 
     // Village sites: gentle dry land, a mix of coast and hill, well apart.
     for (int t = 0; t < 40000 && nScVil < SC_VILLAGES; t++) {
         float r = sc_range(650, 2700), a = sc_range(0, 6.2831853f), x = r * cosf(a), z = r * sinf(a);
-        float sd = sea_dist(x, z);
+        float sd = lsea(x, z);
         if (sd > -90.0f || fine_terrain(x, z, -350.0f)) continue;
         if ((nScVil % 2 == 0) != (sd > -520.0f)) continue;                 // alternate: by the water, then inland
         int ok = 1;
         for (int k = 0; k < 9 && ok; k++) {
             float px = x + (k % 3 - 1) * 90.0f, pz = z + (k / 3 - 1) * 90.0f;
-            if (terrain_height(px, pz) < AP_SEA_Y + 3.0f || sea_dist(px, pz) > -40.0f || terrain_normal(px, pz).y < 0.955f) ok = 0;
+            if (lth(px, pz) < AP_SEA_Y + 3.0f || lsea(px, pz) > -40.0f || terrain_normal(px, pz).y < 0.955f) ok = 0;
         }
         for (int k = 0; k < nScVil && ok; k++) if (hypotf(x - scVil[k][0], z - scVil[k][1]) < 800.0f) ok = 0;
         if (!ok) continue;
@@ -1636,7 +1959,7 @@ static void build_scenery(const World *w) {
             float dx = (bx - ax) * (t2 - t) + nx * (off2 - off), dz = (bz - az) * (t2 - t) + nz * (off2 - off), dl = hypotf(dx, dz);
             if (dl < 1e-6f) { dx = bx - ax; dz = bz - az; dl = len; }
             float sx = -dz / dl, sz = dx / dl;
-            if (sea_dist(x, z) > -10.0f || terrain_height(x, z) < AP_SEA_Y + 0.8f || fine_terrain(x, z, 0.5f)) { have = 0; continue; }
+            if (lsea(x, z) > -10.0f || lth(x, z) < AP_SEA_Y + 0.8f || fine_terrain(x, z, 0.5f)) { have = 0; continue; }
             if (nScRoad < SC_ROADPTS) { scRoad[nScRoad][0] = x; scRoad[nScRoad][1] = z; nScRoad++; }
             V3 l = v3(x + sx * 3.4f, 0, z + sz * 3.4f), r = v3(x - sx * 3.4f, 0, z - sz * 3.4f), l2 = v3(x + sx * 5.2f, 0, z + sz * 5.2f), r2 = v3(x - sx * 5.2f, 0, z - sz * 5.2f);
             l.y = sc_ground(l.x, l.z) + 0.45f; r.y = sc_ground(r.x, r.z) + 0.45f; l2.y = sc_ground(l2.x, l2.z) + 0.25f; r2.y = sc_ground(r2.x, r2.z) + 0.25f;
@@ -1660,7 +1983,7 @@ static void build_scenery(const World *w) {
         static float hx[80], hz[80]; int nh = 0;
         for (int t = 0; t < 900 && nh < 64; t++) {
             float rr = R * sqrtf(sc_rnd()) , a = sc_range(0, 6.2831853f), x = cx + rr * cosf(a), z = cz + rr * sinf(a);
-            int ok = sea_dist(x, z) < -25.0f && terrain_height(x, z) > AP_SEA_Y + 2.0f && sc_road_dist2(x, z) > 9.0f * 9.0f;
+            int ok = lsea(x, z) < -25.0f && lth(x, z) > AP_SEA_Y + 2.0f && sc_road_dist2(x, z) > 9.0f * 9.0f;
             for (int k = 0; k < nh && ok; k++) if (hypotf(x - hx[k], z - hz[k]) < 13.5f) ok = 0;
             if (!ok) continue;
             hx[nh] = x; hz[nh] = z; nh++;
@@ -1672,7 +1995,7 @@ static void build_scenery(const World *w) {
     }
     scTown = mb_model(&tm);
     scTown.materials[0].shader = post_city_shader();
-    if (getenv("BEAMLITE_PROF")) for (int v = 0; v < nScVil; v++) printf("village %d at x %.0f z %.0f, ground %.0f m\n", v, scVil[v][0], scVil[v][1], terrain_height(scVil[v][0], scVil[v][1]));
+    if (getenv("BEAMLITE_PROF")) for (int v = 0; v < nScVil; v++) printf("village %d at x %.0f z %.0f, ground %.0f m\n", v, scVil[v][0], scVil[v][1], lth(scVil[v][0], scVil[v][1]));
 
     // Trees: thick where the woodland mask is, a scatter elsewhere. One lumpy crown each.
     MeshB m = {0};
@@ -1683,8 +2006,8 @@ static void build_scenery(const World *w) {
         float x = gx + sc_range(0, STEP), z = gz + sc_range(0, STEP), pick = sc_rnd(), size = sc_range(0.75f, 1.3f);
         unsigned seed = (unsigned)(sc_rnd() * 65536.0f);
         if (x * x + z * z > R * R || fine_terrain(x, z, -6.0f)) continue;
-        float sd = sea_dist(x, z);
-        if (sd > -14.0f || terrain_height(x, z) < AP_SEA_Y + 1.2f) continue;
+        float sd = lsea(x, z);
+        if (sd > -14.0f || lth(x, z) < AP_SEA_Y + 1.2f) continue;
         float f = forest_mask(x, z);
         if (pick > f * 0.92f + 0.035f) continue;
         int skip = sc_road_dist2(x, z) < 10.0f * 10.0f;
@@ -1699,15 +2022,23 @@ static void build_scenery(const World *w) {
     hasScenery = 1;
 }
 
-#define TCH 12                                  // tree patches per side (50 m each)
-#define TCH_SIZE 50.0f
-static Model treePatch[TCH * TCH], shadowPatch[TCH * TCH];
-static unsigned char patchHas[TCH * TCH], treeBaked[MAX_TREES];
+// Standing trees are baked into 100 m patches over the world; nearby ones are drawn, far ones left to the fog.
+#define TP_SIZE 200.0f
+#define TP_NX 29                                // (WORLD_X1 - WORLD_X0) / TP_SIZE, and one over
+#define TP_NZ 9
+#define TCH_N (TP_NX * TP_NZ)
+static Model treePatch[TCH_N], shadowPatch[TCH_N];
+static unsigned char patchHas[TCH_N], treeBaked[MAX_TREES];
+static int patchList[TCH_N], nPatchList;
 
 static int tree_patch(const Tree *t) {
-    int gx = (int)((t->x + TCH * TCH_SIZE * 0.5f) / TCH_SIZE), gz = (int)((t->z + TCH * TCH_SIZE * 0.5f) / TCH_SIZE);
-    gx = gx < 0 ? 0 : (gx >= TCH ? TCH - 1 : gx); gz = gz < 0 ? 0 : (gz >= TCH ? TCH - 1 : gz);
-    return gz * TCH + gx;
+    int gx = (int)((t->x - WORLD_X0) / TP_SIZE), gz = (int)((t->z - WORLD_Z0) / TP_SIZE);
+    gx = gx < 0 ? 0 : (gx >= TP_NX ? TP_NX - 1 : gx); gz = gz < 0 ? 0 : (gz >= TP_NZ ? TP_NZ - 1 : gz);
+    return gz * TP_NX + gx;
+}
+static int patch_visible(int pi, Vector3 eye, float range) {
+    float cx = WORLD_X0 + (pi % TP_NX + 0.5f) * TP_SIZE - eye.x, cz = WORLD_Z0 + (pi / TP_NX + 0.5f) * TP_SIZE - eye.z;
+    return cx * cx + cz * cz < range * range;
 }
 
 static Color tree_tint(int i) { unsigned char t = (unsigned char)(215 + (i * 97 % 40)); return (Color){t, t, (unsigned char)(t - 10), 255}; }
@@ -1721,7 +2052,7 @@ static void build_tree_patch(const World *w, int pi) {
         if (tree_patch(t) != pi || t->kind == TREE_POLE) continue;
         treeBaked[i] = !t->broken;
         if (t->broken) continue;
-        const TreeB *P = &treeProto[t->kind][i % TREE_VARIANTS];
+        const TreeB *P = tree_pine(t) ? &pineProto[i % TREE_VARIANTS] : &treeProto[t->kind][i % TREE_VARIANTS];
         float s = t->h / (t->kind == TREE_CONIFER ? CONIFER_H : BROADLEAF_H);
         float a = (float)(i * 47 % 360) * DEG2RAD, ca = cosf(a), sn = sinf(a);
         Color tint = tree_tint(i);
@@ -1734,7 +2065,7 @@ static void build_tree_patch(const World *w, int pi) {
         // Shadow disc, offset away from the sun and laid on the local slope.
         float R = t->h * (t->kind == TREE_CONIFER ? 0.24f : 0.33f);
         V3 c = v3(t->x - SUN.x * t->h * 0.25f, 0, t->z - SUN.z * t->h * 0.25f);
-        c.y = terrain_height(c.x, c.z) + 0.05f;
+        c.y = lth(c.x, c.z) + 0.05f;
         V3 n = terrain_normal(c.x, c.z);
         Color col = {0, 0, 0, 255};
         V3 prev = {0};
@@ -1754,7 +2085,13 @@ static void build_tree_patch(const World *w, int pi) {
     patchHas[pi] = 1;
 }
 
-static void build_tree_patches(const World *w) { for (int i = 0; i < TCH * TCH; i++) build_tree_patch(w, i); }
+static void build_tree_patches(const World *w) {
+    static unsigned char want[TCH_N];
+    memset(want, 0, sizeof want);
+    for (int i = 0; i < w->ntree; i++) if (w->tree[i].kind != TREE_POLE) want[tree_patch(&w->tree[i])] = 1;
+    nPatchList = 0;
+    for (int i = 0; i < TCH_N; i++) { if (want[i] || patchHas[i]) build_tree_patch(w, i); if (patchHas[i]) patchList[nPatchList++] = i; }
+}
 
 // Rebuild any patch whose baked trees have since been knocked down.
 static void refresh_tree_patches(const World *w) {
@@ -1801,7 +2138,7 @@ static void draw_fallen_poles(const World *w, Vector3 eye) {
 }
 
 static void draw_trees(const World *w, Vector3 eye) {
-    for (int i = 0; i < TCH * TCH; i++) if (patchHas[i]) DrawModel(treePatch[i], (Vector3){0, 0, 0}, 1.0f, WHITE);
+    for (int k = 0; k < nPatchList; k++) { int i = patchList[k]; if (patchHas[i] && patch_visible(i, eye, 1100.0f)) DrawModel(treePatch[i], (Vector3){0, 0, 0}, 1.0f, WHITE); }
     for (int i = 0; i < w->ntree; i++) {
         const Tree *t = &w->tree[i];
         if (!t->broken || t->kind == TREE_POLE) continue;
@@ -1811,16 +2148,16 @@ static void draw_trees(const World *w, Vector3 eye) {
         V3 axis = vcross(v3(0, 1, 0), t->fall);
         Vector3 base = {t->x, t->y, t->z};
         Vector3 top = {t->x + t->fall.x * 0.5f * t->r, t->y + 0.5f * s, t->z + t->fall.z * 0.5f * t->r};
-        DrawModelEx(treeModel[t->kind][i % TREE_VARIANTS], top, RV(axis), t->tilt * RAD2DEG, (Vector3){s, s, s}, tree_tint(i));
+        DrawModelEx(tree_pine(t) ? pineModel[i % TREE_VARIANTS] : treeModel[t->kind][i % TREE_VARIANTS], top, RV(axis), t->tilt * RAD2DEG, (Vector3){s, s, s}, tree_tint(i));
         float sr = t->r / 0.25f * (t->kind == TREE_CONIFER ? 1.0f : 0.25f / 0.22f);
         DrawModelEx(stumpModel, base, (Vector3){0, 1, 0}, 0, (Vector3){sr * 0.25f, 1, sr * 0.25f}, WHITE);
     }
     draw_fallen_poles(w, eye);
 }
 
-static void draw_tree_shadows(void) {
+static void draw_tree_shadows(Vector3 eye) {
     if (post_shadow_active()) return;
-    for (int i = 0; i < TCH * TCH; i++) if (patchHas[i]) DrawModel(shadowPatch[i], (Vector3){0, 0, 0}, 1.0f, WHITE);
+    for (int k = 0; k < nPatchList; k++) { int i = patchList[k]; if (patchHas[i] && patch_visible(i, eye, 600.0f)) DrawModel(shadowPatch[i], (Vector3){0, 0, 0}, 1.0f, WHITE); }
 }
 
 // ---------------------------------------------------------- skid marks ----
@@ -2241,7 +2578,17 @@ static void draw_heli_parts(const Airframe *A, V3 eye) {
 static int airframe_in_view(const Airframe *A, Camera3D cam) {
     V3 ctr = vscale(vadd(A->c.bmin, A->c.bmax), 0.5f), eye = v3(cam.position.x, cam.position.y, cam.position.z);
     V3 f = vnorm(vsub(v3(cam.target.x, cam.target.y, cam.target.z), eye));
-    return vdot(vsub(ctr, eye), f) > -0.5f * vlen(vsub(A->c.bmax, A->c.bmin));
+    V3 d = vsub(ctr, eye);
+    if (vdot(d, d) > 1500.0f * 1500.0f) return 0;             // beyond that the fog has it
+    return vdot(d, f) > -0.5f * vlen(vsub(A->c.bmax, A->c.bmin));
+}
+// Worth drawing this car? Near enough, and not well behind the camera.
+static int car_in_view(const Car *c, Camera3D cam, float range) {
+    V3 eye = v3(cam.position.x, cam.position.y, cam.position.z), d = vsub(c->pos, eye);
+    float d2 = vdot(d, d);
+    if (d2 > range * range) return 0;
+    V3 f = vnorm(vsub(v3(cam.target.x, cam.target.y, cam.target.z), eye));
+    return d2 < 15.0f * 15.0f || vdot(d, f) > -6.0f;
 }
 static int airframe_near(const Airframe *A, V3 p, float r) {
     float dx = fmaxf(fmaxf(A->c.bmin.x - p.x, p.x - A->c.bmax.x), 0.0f), dz = fmaxf(fmaxf(A->c.bmin.z - p.z, p.z - A->c.bmax.z), 0.0f);
@@ -2268,7 +2615,7 @@ static void draw_airframe(const Airframe *A, int beamView, V3 eye) {
         if (A->paint[i] != 1 || af_torn(c, &c->t[i])) continue;
         const Tri *t = &c->t[i];
         Vector3 p[3];
-        for (int k = 0; k < 3; k++) { V3 v = c->n[t->v[k]].p; p[k] = (Vector3){v.x, terrain_height(v.x, v.z) + 0.05f, v.z}; }
+        for (int k = 0; k < 3; k++) { V3 v = c->n[t->v[k]].p; p[k] = (Vector3){v.x, lth(v.x, v.z) + 0.05f, v.z}; }
         DrawTriangle3D(p[0], p[1], p[2], (Color){0, 0, 0, 70});
         DrawTriangle3D(p[0], p[2], p[1], (Color){0, 0, 0, 70});
     }
@@ -2559,7 +2906,7 @@ static void draw_car(const Car *c, int beamView, V3 eye, int interior) {
         const Tri *t = &c->t[i];
         if (t->kind != SURF_UNDER) continue;
         Vector3 p[3];
-        for (int k = 0; k < 3; k++) { V3 v = c->n[t->v[k]].p; p[k] = (Vector3){v.x, terrain_height(v.x, v.z) + 0.04f, v.z}; }
+        for (int k = 0; k < 3; k++) { V3 v = c->n[t->v[k]].p; p[k] = (Vector3){v.x, lth(v.x, v.z) + 0.04f, v.z}; }
         DrawTriangle3D(p[0], p[1], p[2], sh);
     }
     rlDrawRenderBatchActive();
@@ -2801,7 +3148,7 @@ static void draw_headlights(const Car *c) {
         float k0 = 0.55f / (1.0f + d0 * 0.09f), k1 = 0.55f / (1.0f + d1 * 0.09f);
         V3 pts[6] = {vadd(o, vadd(vscale(f, d0), vscale(r, -w0))), vadd(o, vscale(f, d0)), vadd(o, vadd(vscale(f, d0), vscale(r, w0))),
                      vadd(o, vadd(vscale(f, d1), vscale(r, -w1))), vadd(o, vscale(f, d1)), vadd(o, vadd(vscale(f, d1), vscale(r, w1)))};
-        for (int k = 0; k < 6; k++) pts[k].y = terrain_height(pts[k].x, pts[k].z) + 0.06f;
+        for (int k = 0; k < 6; k++) pts[k].y = lth(pts[k].x, pts[k].z) + 0.06f;
         Color c0 = {(unsigned char)(255 * k0), (unsigned char)(246 * k0), (unsigned char)(230 * k0), 255};
         Color c1 = {(unsigned char)(255 * k1), (unsigned char)(246 * k1), (unsigned char)(230 * k1), 255}, off = {0, 0, 0, 255};
         rlBegin(RL_TRIANGLES);
@@ -2819,12 +3166,12 @@ static void draw_beacon_spill(const Car *c) {
         if (!police_flash(c, s)) continue;
         Color in = s ? (Color){10, 20, 66, 255} : (Color){66, 9, 7, 255}, off = {0, 0, 0, 255};
         V3 o = vadd(c->pos, vscale(c->right, s ? 0.5f : -0.5f));
-        o.y = terrain_height(o.x, o.z) + 0.07f;
+        o.y = lth(o.x, o.z) + 0.07f;
         rlBegin(RL_TRIANGLES);
         for (int k = 0; k < 16; k++) {
             float a0 = 6.2831853f * k / 16, a1 = 6.2831853f * (k + 1) / 16, R = 11.0f;
             V3 p0 = v3(o.x + cosf(a0) * R, 0, o.z + sinf(a0) * R), p1 = v3(o.x + cosf(a1) * R, 0, o.z + sinf(a1) * R);
-            p0.y = terrain_height(p0.x, p0.z) + 0.07f; p1.y = terrain_height(p1.x, p1.z) + 0.07f;
+            p0.y = lth(p0.x, p0.z) + 0.07f; p1.y = lth(p1.x, p1.z) + 0.07f;
             rlColor4ub(in.r, in.g, in.b, 255); rlVertex3f(o.x, o.y, o.z);
             rlColor4ub(off.r, off.g, off.b, 255); rlVertex3f(p1.x, p1.y, p1.z); rlVertex3f(p0.x, p0.y, p0.z);
         }
@@ -2868,7 +3215,7 @@ static void update_shards(float dt) {
         s->life -= dt;
         s->v.y -= 9.81f * dt;
         s->p = vadd(s->p, vscale(s->v, dt));
-        float gh = terrain_height(s->p.x, s->p.z) + 0.01f;
+        float gh = lth(s->p.x, s->p.z) + 0.01f;
         if (s->p.y < gh) { s->p.y = gh; s->v.y *= -0.25f; s->v.x *= 0.5f; s->v.z *= 0.5f; }
     }
 }
@@ -2915,7 +3262,7 @@ static void update_rain(V3 cam, float dt) {
             *d = vadd(*d, vscale(v3(0.5f + 0.6f * sinf(t * 0.9f + i * 1.7f), -1.1f - 0.4f * ((i * 37) % 10) / 10.0f, 0.3f + 0.6f * cosf(t * 0.7f + i * 2.3f)), dt));
         else *d = vadd(*d, vscale(RAIN_VEL, dt));
         float lim = weather == 3 ? 16.0f : 30.0f;
-        if (d->y < terrain_height(d->x, d->z) || fabsf(d->x - cam.x) > lim || fabsf(d->z - cam.z) > lim || d->y < cam.y - 14)
+        if (d->y < lth(d->x, d->z) || fabsf(d->x - cam.x) > lim || fabsf(d->z - cam.z) > lim || d->y < cam.y - 14)
             respawn_drop(d, cam, 0);
     }
 }
@@ -2967,7 +3314,7 @@ static void emit_spray(const World *w, float dt) {
         for (int i = 0; i < c->nw; i++) {
             const Wheel *W = &c->w[i];
             if (!W->contact) continue;
-            float n = sp * dt * (weather == 2 ? 2.2f : 1.4f) * (road_at(W->cp.x, W->cp.z) ? 1.0f : 0.35f);
+            float n = sp * dt * (weather == 2 ? 2.2f : 1.4f) * (lroad(W->cp.x, W->cp.z) ? 1.0f : 0.35f);
             int k = (int)n + (frand() < n - (int)n);
             for (int j = 0; j < k; j++) {
                 Spray *s = &spray[sprayHead];
@@ -2993,7 +3340,7 @@ static void update_spray(float dt) {
         s->v.y -= 2.5f * dt;
         s->p = vadd(s->p, vscale(s->v, dt));
         s->size += dt * 1.6f;
-        float g = terrain_height(s->p.x, s->p.z) + 0.05f;
+        float g = lth(s->p.x, s->p.z) + 0.05f;
         if (s->p.y < g) { s->p.y = g; s->v.y = 0; }
     }
 }
@@ -3043,8 +3390,8 @@ static void emit_crash_fx(World *w, float dt) {
             const Node *N = &c->n[i];
             float sp = vlen(N->v);
             if (sp < 4.0f) continue;
-            float g = terrain_height(N->p.x, N->p.z);
-            int sea = g < AP_SEA_Y - 0.2f && w->map == MAP_AIRPORT;
+            float g = lth(N->p.x, N->p.z);
+            int sea = g < AP_SEA_Y - 0.2f && lsea(N->p.x, N->p.z) > 0;
             if (sea) {
                 if (N->p.y > AP_SEA_Y + 0.5f || N->p.y < AP_SEA_Y - 2.5f) continue;
                 touching++; wet++;
@@ -3087,7 +3434,7 @@ static void emit_crash_fx(World *w, float dt) {
             const int *hot = A->kind == AC_HELI ? hotH : hotA;
             for (int q = 0; q < 6; q++) {
                 V3 p = c->n[hot[q]].p;
-                if (p.y < AP_SEA_Y + 0.2f && terrain_height(p.x, p.z) < AP_SEA_Y) continue;    // under water: out
+                if (p.y < AP_SEA_Y + 0.2f && lth(p.x, p.z) < AP_SEA_Y) continue;    // under water: out
                 float n = 26.0f * k * dt;
                 for (int j = (int)n + (frand() < n - (int)n); j > 0; j--)
                     fx_emit(FX_FIRE, vadd(p, frand3(1.2f)), vadd(vscale(c->n[hot[q]].v, 0.5f), v3((frand() - 0.5f) * 1.5f, 2.5f + 2.5f * frand(), (frand() - 0.5f) * 1.5f)), 0.5f + 0.6f * frand(), 1.6f + 1.8f * frand());
@@ -3113,7 +3460,7 @@ static void update_fx(float dt) {
         case FX_STEAM:  f->v = vscale(f->v, 1.0f - fminf(dt * 0.8f, 0.9f)); f->v.y += 0.9f * dt; f->v.x += 0.35f * dt; f->size += 0.9f * dt; break;
         case FX_FIRE:   f->v = vscale(f->v, 1.0f - fminf(dt * 1.5f, 0.9f)); f->v.y += 6.0f * dt; f->size *= 1.0f - fminf(dt * 0.7f, 0.9f); break;
         default:        f->v.y -= 9.81f * dt;
-                        { float g = terrain_height(f->p.x, f->p.z) + 0.03f; if (f->p.y < g) { f->p.y = g; f->v.y = fabsf(f->v.y) * 0.4f; } } break;
+                        { float g = lth(f->p.x, f->p.z) + 0.03f; if (f->p.y < g) { f->p.y = g; f->v.y = fabsf(f->v.y) * 0.4f; } } break;
         }
         f->p = vadd(f->p, vscale(f->v, dt));
     }
@@ -3143,28 +3490,38 @@ static Model city, cityGlow, cityPool;
 static int meshesBuilt;
 static void build_scenery(const World *w);
 
-static void build_world_meshes(const World *w) {
-    if (meshesBuilt) {
-        for (int i = 0; i < CH_N * CH_N; i++) UnloadModel(chunks[i]);
-        UnloadModel(city); UnloadModel(cityGlow); UnloadModel(cityPool);
-        for (int v = 0; v < TREE_VARIANTS; v++) { UnloadModel(treeModel[0][v]); UnloadModel(treeModel[1][v]); } UnloadModel(stumpModel);
-    }
-    for (int z = 0; z < CH_N; z++) for (int x = 0; x < CH_N; x++) chunks[z * CH_N + x] = build_chunk(x, z);
-    for (int i = 0; i < nExt; i++) UnloadModel(extChunk[i]);
-    if (hasFar) UnloadModel(farTerrain);
-    nExt = 0; hasFar = 0;
-    if (w->map == MAP_AIRPORT) {
-        for (float z = EXT_Z0; z < EXT_Z1; z += CH_CELLS * CELL)
-            for (float x = EXT_X0; x < EXT_X1 && nExt < EXT_MAX; x += CH_CELLS * CELL) extChunk[nExt++] = build_terrain(x, z, CH_CELLS, CELL, 0);
-        farTerrain = build_terrain(-AP_FAR, -AP_FAR, (int)(2 * AP_FAR / FAR_CELL), FAR_CELL, 1);
-        hasFar = 1;
-    }
+// The buildings, lamps, signals and street dressing (rebuilt on their own when knocked-down buildings come back).
+static int cityBuilt;
+static void build_city_meshes(const World *w) {
+    if (cityBuilt) { UnloadModel(city); UnloadModel(cityGlow); UnloadModel(cityPool); }
     city = build_city(w, &cityGlow, &cityPool);
-    build_markings(w);
     city.materials[0].shader = post_city_shader();
     cityGlow.materials[0].shader = post_emissive_shader();
     cityPool.materials[0].shader = post_emissive_shader();
-    build_trees(w->map);
+    cityBuilt = 1;
+}
+static void build_world_meshes(const World *w) {
+    if (meshesBuilt) {
+        for (int k = 0; k < nChunks; k++) { UnloadModel(chunkM[chunkAt[k]]); UnloadModel(chunkLo[chunkAt[k]]); }
+        for (int v = 0; v < TREE_VARIANTS; v++) { UnloadModel(treeModel[0][v]); UnloadModel(treeModel[1][v]); UnloadModel(pineModel[v]); } UnloadModel(stumpModel);
+    }
+    fine_cells_init();
+    nChunks = 0;
+    for (int j = 0; j < FC_NZ; j++)
+        for (int i = 0; i < FC_NX; i++)
+            if (fineCell[j][i]) {
+                chunkM[j * FC_NX + i] = build_terrain(FC_X0 + i * CH_SIZE, FC_Z0 + j * CH_SIZE, CH_CELLS, CELL, 0);
+                chunkLo[j * FC_NX + i] = build_terrain(FC_X0 + i * CH_SIZE, FC_Z0 + j * CH_SIZE, CH_CELLS / 5, CELL * 5, 0);
+                chunkAt[nChunks++] = j * FC_NX + i;
+            }
+    if (hasFar) UnloadModel(farTerrain);
+    if (hasSea) UnloadModel(seaModel);
+    farTerrain = build_terrain(-AP_FAR, -AP_FAR, (int)(2 * AP_FAR / FAR_CELL), FAR_CELL, 1);
+    hasFar = 1;
+    build_sea();
+    build_city_meshes(w);
+    build_markings(w);
+    build_trees();
     build_pole_model();
     build_tree_patches(w);
     build_scenery(w);
@@ -3218,7 +3575,7 @@ static void update_debris(const World *w, float dt) {
         Debris *d = &debris[i];
         if (!d->alive) continue;
         if ((d->life -= dt) <= 0) { d->alive = 0; continue; }
-        float g = terrain_height(d->p.x, d->p.z) + d->half.y * 0.6f;
+        float g = lth(d->p.x, d->p.z) + d->half.y * 0.6f;
         if (d->life < 3.0f) { d->p.y -= dt * 0.25f; continue; }          // old rubble settles into the ground
         if (d->rest) { if (d->p.y < g) d->p.y = g; continue; }          // a rising pile lifts what lies on it
         V3 prev = d->p;
@@ -3376,7 +3733,7 @@ static Model build_rubble(const World *w, int bi) {
     int nx = (int)clampf((x1 - x0) / 1.2f, 4, 48), nz = (int)clampf((z1 - z0) / 1.2f, 4, 48);
     Color dust = {138, 130, 118, 255};
     // The pile's surface, at full height (it is drawn lowered while it rises).
-    #define RY(x, z) (terrain_height(x, z) + building_mound(w, bi, x, z) + 0.03f)
+    #define RY(x, z) (lth(x, z) + building_mound(w, bi, x, z) + 0.03f)
     for (int i = 0; i < nx; i++)
         for (int j = 0; j < nz; j++) {
             float xa = lerpf(x0, x1, (float)i / nx), xb = lerpf(x0, x1, (float)(i + 1) / nx);
@@ -3392,7 +3749,7 @@ static Model build_rubble(const World *w, int bi) {
     // Slabs, blocks and (on the big ones) beams strewn over it, half buried.
     float area = (x1 - x0) * (z1 - z0);
     int nChunks = (int)clampf(area / 5.0f, 10, 220);
-    int steel = B->kind == BLD_TOWER || B->kind == BLD_APARTMENT || B->kind == BLD_TERMINAL || B->kind == BLD_HANGAR || B->kind == BLD_WEDGE || B->kind == BLD_ATC;
+    int steel = B->kind == BLD_TOWER || B->kind == BLD_APARTMENT || B->kind == BLD_TERMINAL || B->kind == BLD_HANGAR || B->kind == BLD_WEDGE || B->kind == BLD_ATC || B->kind == BLD_CONCOURSE;
     for (int k = 0; k < nChunks; k++) {
         float x = lerpf(x0 + 0.5f, x1 - 0.5f, drnd()), z = lerpf(z0 + 0.5f, z1 - 0.5f, drnd());
         float sz = 0.3f + 1.4f * drnd() * drnd() + 0.08f * B->moundH;
@@ -3501,7 +3858,7 @@ static void heli_fx(const World *w, float dt) {
                 float a = frand() * 6.2831853f, r = 2.5f + 5.5f * frand();
                 V3 d = v3(cosf(a), 0, sinf(a));
                 V3 p = v3(hub.x + d.x * r, 0, hub.z + d.z * r);
-                float g = terrain_height(p.x, p.z), sea = w->map == MAP_AIRPORT && g < AP_SEA_Y - 0.2f;
+                float g = lth(p.x, p.z), sea = lsea(p.x, p.z) > 0 && g < AP_SEA_Y - 0.2f;
                 p.y = (sea ? AP_SEA_Y : g) + 0.3f;
                 V3 v = vadd(vscale(d, 7.0f + 9.0f * frand() * k), v3(0, 0.6f + 1.2f * frand(), 0));
                 if (sea) fx_emit(FX_SPLASH, p, vscale(v, 0.6f), 0.8f + 0.6f * frand(), 0.6f + 0.8f * frand());
@@ -3575,36 +3932,59 @@ static void hud_panel(float x, float y, float w, float h) {
     DrawRectangle((int)x, (int)y, (int)w, (int)h, HUD_BG);
     DrawRectangleLines((int)x, (int)y, (int)w, (int)h, HUD_LINE);
 }
-static const char *zone_name(V3 p, int map) {
+// Where the player is, in a few words.
+static const char *zone_name(V3 wp) {
+    int r = region_at(wp.x, wp.z);
+    if (r < 0) return fabsf(wp.z) < 9 ? "HIGHWAY" : lsea(wp.x, wp.z) > -20 ? "THE COAST" : "COUNTRYSIDE";
+    const Region *R = region_get(r);
+    int map = R->map, t = road_at(wp.x, wp.z);
+    V3 p = v3(wp.x - R->ox, wp.y, wp.z - R->oz);
     if (p.x > 28 && p.x < 80 && p.z < -12 && p.z > -42) return "WAREHOUSE DISTRICT";
     if (map == MAP_AIRPORT && p.z > 8) {
-        if (p.x > AP_RWY_X0 && p.x < AP_RWY_X1 && p.z > AP_RWY_Z0 && p.z < AP_RWY_Z1) return "RUNWAY 09/27";
-        int t = road_at(p.x, p.z);
+        if (p.x > AP_RWY_X0 && p.x < AP_RWY_X1 && p.z > AP_RWY_Z0 && p.z < AP_RWY_Z1) return p.x > 330 ? "CAUSEWAY" : "RUNWAY 09/27";
         if (t == 4 && p.z > AP_TWY_Z0 - 1) return "TAXIWAY";
         if (fabsf(p.x - AP_HELI_X) < AP_HELI_HALF && fabsf(p.z - AP_HELI_Z) < AP_HELI_HALF) return "HELIPAD";
-        if (p.x > AP_HANGARS[0][0] - 2 && p.z > 40 && p.z < AP_APRON_Z1) return "HANGARS";
+        if (p.x > AP_HANGARS[0][0] - 2 && p.x < 300 && p.z > 40 && p.z < AP_APRON_Z1) return "HANGARS";
         if (p.z > AP_RWY_Z1 && p.z < AP_NROW_Z1 + 8 && p.x > AP_NAPRON_X0 && p.x < AP_NAPRON_X1) return "NORTH APRON";
         if (t == 5) return "APRON";
         if (t == 4) return "CAR PARK";
         if (p.z > 34 && p.z < 82 && p.x > -70 && p.x < 134) return "TERMINAL";
         if (p.z < 280 && fabsf(p.x) < 268) return "AIRFIELD";
+        return "THE BAY";
     }
-    if (map == MAP_NEWYORK && p.z > CITY_Z0 && p.z < CITY_Z1 + 6 && fabsf(p.x) < CITY_X + 6) {
-        float dx = p.x - TS_X, dz = p.z - TS_Z;
-        return (dx * dx + dz * dz < 40 * 40 || road_at(p.x, p.z) == 3) ? "TIMES SQUARE" : "MIDTOWN";
+    if (map == MAP_LGA) {
+        if (p.z < -8) return "QUEENS";
+        if (p.x > LG_R1_X0 && p.x < LG_R1_X1 && p.z > LG_R1_Z0 && p.z < LG_R1_Z1) return p.x > LG_R2_X0 && p.x < LG_R2_X1 ? "RUNWAY CROSSING" : "RUNWAY 13/31";
+        if (p.x > LG_R2_X0 && p.x < LG_R2_X1 && p.z > LG_R2_Z0 && p.z < LG_R2_Z1) return p.z > 560 ? "RUNWAY 4/22 PIER" : "RUNWAY 4/22";
+        if ((p.x - LG_MAT_X) * (p.x - LG_MAT_X) + (p.z - LG_MAT_Z) * (p.z - LG_MAT_Z) < 45 * 45) return "MARINE AIR TERMINAL";
+        if (t == 4 && (p.z > LG_TWA_Z0 - 1 || p.x > LG_TWB_X0 - 1)) return "TAXIWAY";
+        if (t == 4) return "CAR PARK";
+        if (p.z > LG_FRONT_Z0 - 2 && p.z < LG_TERM_Z1 + 6 && p.x > -214 && p.x < LG_TB_X1 + 20) return "TERMINAL B";
+        if (p.z > LG_FRONT_Z0 - 2 && p.z < LG_TERM_Z1 + 6 && p.x > LG_TC_X0 - 30 && p.x < 494) return "TERMINAL C";
+        if (t == 5) return "APRON";
+        return "AIRFIELD";
+    }
+    if (map == MAP_NEWYORK) {
+        if (p.z > CITY_Z0 && p.z < CITY_Z1 + 6 && fabsf(p.x) < CITY_X + 6) {
+            float dx = p.x - TS_X, dz = p.z - TS_Z;
+            return (dx * dx + dz * dz < 40 * 40 || t == 3) ? "TIMES SQUARE" : "MIDTOWN";
+        }
+        return p.z > CITY_Z0 ? "MANHATTAN" : "OUTSKIRTS";
     }
     if (p.z > 12 && p.z < 140 && fabsf(p.x) < 116) return fabsf(p.x) < 9 ? "CROSS ROAD" : "TOWN";
     if (p.x * p.x + p.z * p.z > 100 * 100) return "HILLS";
     return "PROVING GROUND";
 }
+// The name of the place the player is in.
+static const char *place_name(V3 p) { int r = region_at(p.x, p.z); return r < 0 ? "THE COUNTRY" : region_get(r)->name; }
 
 static void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int slowmo, int paused, int help) {
     float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
-    const char *zn = zone_name(pc->pos, w->map);
+    const char *zn = zone_name(pc->pos);
     hud_panel(16, 16, 74 + txtw(zn, 20), 40);
     slash(26, 26, 5, 20, HUD_ORANGE); slash(35, 26, 5, 20, HUD_ORANGE);
     txt(zn, 58, 26, 20, RAYWHITE);
-    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", map_name(w->map), ENV->name, WEATHER_NAME[weather], GetFPS());
+    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(w->cars[0].pos), ENV->name, WEATHER_NAME[weather], GetFPS());
     txt(tr, sw - 22 - txtw(tr, 15), 22, 15, HUD_DIM);
 
     float px = 16, py = sh - 142, pw = 470, ph = 126;
@@ -3649,8 +4029,8 @@ static void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int 
             "W/S  throttle / brake / reverse", "A/D  steer      SPACE  handbrake", "MOUSE  orbit camera, wheel to zoom",
             "C  dash cam      B  beam view      V  choose vehicle", "N  spawn truck ahead      X  clear trucks", "Q  recover in place      R  reset to start",
             "T  slow-mo      P  pause      K  clear skids      H  help", "U  rebuild knocked-down buildings      Y  collect a rubber duck", "Z  sound on / off      I  siren (police SUV)", "G  drop tailgate      L  lighting      O  weather",
-            "M  map menu      J  traffic",
-            "TAB  fly: airliner, then helicopter (Airport map)",
+            "M  teleport      J  traffic",
+            "TAB  fly the airliner, then the helicopter (at the airport)",
             "F2  sun shadows + ambient occlusion on / off",
             "", "Ramp ahead, crash wall behind you, warehouses to the", "right, forest on the hills. Default: towns to the left.",
             "New York: Times Square up 7th Avenue, straight ahead."};
@@ -3663,11 +4043,11 @@ static void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int 
 // Flight instruments while you fly the airliner.
 static void draw_flight_hud(const Airframe *A, const World *w, int slowmo, int paused, int help) {
     float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
-    const char *zn = sea_dist(A->pos.x, A->pos.z) > 0 ? "OVER THE BAY" : A->agl > 30 ? "AIRBORNE" : zone_name(A->pos, w->map);
+    const char *zn = lsea(A->pos.x, A->pos.z) > 0 ? "OVER THE SEA" : A->agl > 30 ? "AIRBORNE" : zone_name(A->pos);
     hud_panel(16, 16, 74 + txtw(zn, 20), 40);
     slash(26, 26, 5, 20, HUD_ORANGE); slash(35, 26, 5, 20, HUD_ORANGE);
     txt(zn, 58, 26, 20, RAYWHITE);
-    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", map_name(w->map), ENV->name, WEATHER_NAME[weather], GetFPS());
+    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(A->pos), ENV->name, WEATHER_NAME[weather], GetFPS());
     txt(tr, sw - 22 - txtw(tr, 15), 22, 15, HUD_DIM);
 
     float px = 16, py = sh - 116, pw = 560, ph = 100;
@@ -3718,11 +4098,11 @@ static void draw_flight_hud(const Airframe *A, const World *w, int slowmo, int p
 // Instruments while you fly the helicopter.
 static void draw_heli_hud(const Airframe *A, const World *w, int slowmo, int paused, int help) {
     float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
-    const char *zn = sea_dist(A->pos.x, A->pos.z) > 0 ? "OVER THE BAY" : A->agl > 30 ? "AIRBORNE" : zone_name(A->pos, w->map);
+    const char *zn = lsea(A->pos.x, A->pos.z) > 0 ? "OVER THE SEA" : A->agl > 30 ? "AIRBORNE" : zone_name(A->pos);
     hud_panel(16, 16, 74 + txtw(zn, 20), 40);
     slash(26, 26, 5, 20, HUD_ORANGE); slash(35, 26, 5, 20, HUD_ORANGE);
     txt(zn, 58, 26, 20, RAYWHITE);
-    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", map_name(w->map), ENV->name, WEATHER_NAME[weather], GetFPS());
+    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(A->pos), ENV->name, WEATHER_NAME[weather], GetFPS());
     txt(tr, sw - 22 - txtw(tr, 15), 22, 15, HUD_DIM);
 
     float px = 16, py = sh - 116, pw = 560, ph = 100;
@@ -3847,20 +4227,42 @@ static V3 player_paint(void) { return vehicle_def(playerType)->paint; }
 
 // Start: facing the ramp on Default; facing up 7th Avenue toward Times Square on New York.
 static float sndHush;                   // sound: the player's car was just replaced, so its jump in speed is not a crash
+// Places to start and to teleport to: a region (or -1 for the world), a spot in its frame, a heading
+// (degrees: 0 east, 90 north), in the right-hand lane wherever there is one.
+typedef struct { const char *name; int reg; float x, z, hdg; } Dest;
+static const Dest DESTS[] = {
+    {"THE TOWN  -  PROVING GROUND", REG_TOWN, -20, 3.5f, 0},
+    {"THE TOWN  -  MAIN AVENUE", REG_TOWN, -100, 50, 0},
+    {"NEW YORK  -  TIMES SQUARE", REG_NEWYORK, -4, 15, 90},
+    {"NEW YORK  -  UPTOWN", REG_NEWYORK, -4, 196, 90},
+    {"THE AIRPORT  -  TERMINAL", REG_AIRPORT, -3.5f, 16, 90},
+    {"THE AIRPORT  -  RUNWAY 09/27", REG_AIRPORT, 300, 177, 0},
+    {"THE AIRPORT  -  CAUSEWAY", REG_AIRPORT, 900, 177, 0},
+    {"LAGUARDIA  -  TERMINAL B", REG_LGA, -100, 165, 0},
+    {"LAGUARDIA  -  RUNWAY 13/31", REG_LGA, -340, 485, 0},
+    {"LAGUARDIA  -  RUNWAY 4/22 PIER", REG_LGA, 615, 140, 90},
+    {"THE HIGHWAY  -  OUT IN THE COUNTRY", -1, 450, -3.5f, 180},
+};
+#define NDESTS ((int)(sizeof DESTS / sizeof DESTS[0]))
+static const int MAP_START[MAP_COUNT] = {0, 2, 4, 7};      // where each card on the title menu starts you
+static int startDest;                                       // R puts you back here
+static V3 dest_pos(int d) {
+    const Dest *D = &DESTS[d];
+    float ox = D->reg >= 0 ? region_get(D->reg)->ox : 0, oz = D->reg >= 0 ? region_get(D->reg)->oz : 0;
+    return v3(D->x + ox, 0, D->z + oz);
+}
 static void spawn_player(World *w) {
     skids_forget(0);
     sndHush = 0.3f;
-    // In the right-hand lane, clear of the junction (traffic turns through junctions).
-    float x = w->map == MAP_NEWYORK ? -4.0f : w->map == MAP_AIRPORT ? -3.5f : -20.0f;
-    float z = w->map == MAP_NEWYORK ? 15.0f : w->map == MAP_AIRPORT ? 16.0f : 3.5f;
-    float yaw = w->map == MAP_DEFAULT ? 0.0f : -PI / 2;
-    car_build_vehicle(&w->cars[0], playerType, v3(x, terrain_height(x, z) + vehicle_def(playerType)->spawnH, z), yaw, player_paint());
+    V3 p = dest_pos(startDest);
+    float hr = DESTS[startDest].hdg * PI / 180.0f;
+    car_build_vehicle(&w->cars[0], playerType, v3(p.x, terrain_height(p.x, p.z) + vehicle_def(playerType)->spawnH, p.z), -hr, player_paint());
 }
 
 static const V3 TAXI = {0.96f, 0.74f, 0.08f};
 
 // ---------------------------------------------------------------- rubber ducks ----
-static unsigned char duckFound[MAP_COUNT][MAX_DUCKS];     // found this session, per map (survives map switches)
+static unsigned char duckFound[MAX_DUCKS];     // found this session
 
 // An ellipsoid in the duck's frame (x forward, y up, z right; yaw about y), smooth-shaded.
 static void duck_blob(V3 base, float cy, float sy, V3 c, V3 r, Color col, float gloss, V3 eye) {
@@ -4034,7 +4436,7 @@ static void sound_frame(World *w, Camera3D cam, int flying, const Airframe *ap, 
     if (!flying) {
         int nc = 0; float slip = 0;
         for (int k = 0; k < pc->nw; k++) if (pc->w[k].contact) { nc++; slip = fmaxf(slip, pc->w[k].slip); }
-        int paved = road_at(pc->pos.x, pc->pos.z) != 0;
+        int paved = lroad(pc->pos.x, pc->pos.z) != 0;
         float fr = pc->nw ? (float)nc / pc->nw : 0.0f;
         P.road = fr * fminf(1.0f, powf(sp / 45.0f, 1.2f)) * (paved ? 0.45f : 0.7f);
         P.skid = sp > 2.0f ? clampf((slip - 0.12f) / 0.6f, 0, 1) * (paved ? 1.0f : 0.15f) * (weather == 3 ? 0.15f : weather ? 0.7f : 1.0f) : 0.0f;
@@ -4044,7 +4446,7 @@ static void sound_frame(World *w, Camera3D cam, int flying, const Airframe *ap, 
     P.scrape = sndScrape;
     for (int i = 0; i < w->ncars; i++) {
         const Car *c = &w->cars[i];
-        if (!c->active || c->up.y > 0.35f || vlen(c->vel) < 2.5f || c->pos.y > terrain_height(c->pos.x, c->pos.z) + 2.0f) continue;
+        if (!c->active || c->up.y > 0.35f || vlen(c->vel) < 2.5f || c->pos.y > lth(c->pos.x, c->pos.z) + 2.0f) continue;
         float gl, gr;
         audio_spatial(c->pos.x, c->pos.y, c->pos.z, 10.0f, &gl, &gr);
         P.scrape = fmaxf(P.scrape, 0.5f * (gl + gr) * fminf(1.0f, vlen(c->vel) / 15.0f));
@@ -4171,44 +4573,110 @@ static void draw_law_hud(void) {
 }
 
 static int ducksOn;                 // "Find the ducks!" on the map menu: off unless the player ticks it
-static void load_map(World *w, int map, int *nextSlot) {
+// Road rectangles for the wet-road reflections: the nearest few to where the player is.
+static void set_road_rects(V3 p) {
+    float rr[32][4]; int nh;
+    int n = road_rects(rr, 32, &nh, p.x, p.z);
+    post_set_roads((const float (*)[4])rr, n, nh);
+}
+// Cars parked about the world: by the town's side streets, cabs on 7th Avenue and at both airports'
+// kerbs, and a Port Authority police SUV at LaGuardia.
+static void park_cars(World *w) {
+    struct { int reg, type; float x, z, yaw; V3 col; } P[] = {
+        {REG_TOWN, VEH_HATCH, -5.8f, 26, PI / 2, PALETTE[1]}, {REG_TOWN, VEH_PICKUP, 5.8f, 30, -PI / 2, PALETTE[2]},
+        {REG_NEWYORK, VEH_HATCH, -6.8f, 24, -PI / 2, TAXI}, {REG_NEWYORK, VEH_HATCH, 6.8f, 58, PI / 2, TAXI}, {REG_NEWYORK, VEH_PICKUP, -6.8f, 114, -PI / 2, PALETTE[1]},
+        {REG_AIRPORT, VEH_HATCH, -20, 47, 0, TAXI}, {REG_AIRPORT, VEH_HATCH, -12, 47, 0, TAXI}, {REG_AIRPORT, VEH_PICKUP, 60, 47, 0, PALETTE[2]},
+        {REG_LGA, VEH_HATCH, -60, 171.5f, 0, TAXI}, {REG_LGA, VEH_HATCH, -48, 171.5f, 0, TAXI}, {REG_LGA, VEH_POLICE, 120, 171.5f, 0, vehicle_def(VEH_POLICE)->paint},
+    };
+    w->ncars = 1;
+    for (int i = 0; i < (int)(sizeof P / sizeof P[0]) && w->ncars < MAX_CARS; i++) {
+        float x = P[i].x + region_get(P[i].reg)->ox, z = P[i].z + region_get(P[i].reg)->oz;
+        Car *c = &w->cars[w->ncars++];
+        car_build_vehicle(c, P[i].type, v3(x, terrain_height(x, z) + vehicle_def(P[i].type)->spawnH, z), P[i].yaw, P[i].col);
+        c->ctl = (Controls){0, 0.6f, 0, 1};
+    }
+}
+// Build the world (once), and put the player at the start.
+static void load_world(World *w, int *nextSlot) {
     destruction_reset();
     traffic_clear(w);
     law_reset(w);
-    traffic_set_map(map);
-    world_init(w, map);
+    world_init(w, 0);
     place_poles(w);
     build_world_meshes(w);
-    float rr[32][4]; int nh;
-    int n = road_rects(rr, 32, &nh);
-    post_set_roads((const float (*)[4])rr, n, nh);
-    if (map_has_broadway()) post_set_broadway(TS_X - BW_DX * TS_Z, BW_DX, BW_HALF * sqrtf(1 + BW_DX * BW_DX), 0, CITY_Z0, CITY_Z1);
-    else post_set_broadway(0, 0, 0, 0, 1, 0);
+    const Region *ny = region_get(REG_NEWYORK);
+    post_set_broadway(TS_X + ny->ox - BW_DX * (TS_Z + ny->oz), BW_DX, BW_HALF * sqrtf(1 + BW_DX * BW_DX), 0, CITY_Z0 + ny->oz, CITY_Z1 + ny->oz);
     for (int i = 0; i < MAX_CARS; i++) skids_forget(i);
     skidCount = skidHead = 0; shardCount = 0; dropsInit = 0;
     for (int i = 0; i < MAX_SPRAY; i++) spray[i].life = 0;
     fx_clear();
     spawn_player(w);
-    if (map == MAP_AIRPORT) {                           // cabs waiting at the departures kerb
-        w->ncars = 4;
-        car_build_vehicle(&w->cars[1], VEH_HATCH, v3(-20.0f, vehicle_def(VEH_HATCH)->spawnH, 47.0f), 0, TAXI);
-        car_build_vehicle(&w->cars[2], VEH_HATCH, v3(-12.0f, vehicle_def(VEH_HATCH)->spawnH, 47.0f), 0, TAXI);
-        car_build_vehicle(&w->cars[3], VEH_PICKUP, v3(60.0f, CAR_SPAWN_H, 47.0f), 0, PALETTE[2]);
-    } else if (map == MAP_NEWYORK) {                    // yellow cabs parked along 7th Avenue, and a pickup
-        w->ncars = 4;
-        car_build_vehicle(&w->cars[1], VEH_HATCH, v3(-6.8f, vehicle_def(VEH_HATCH)->spawnH, 24), -PI / 2, TAXI);   // at the kerb,
-        car_build_vehicle(&w->cars[2], VEH_HATCH, v3(6.8f, vehicle_def(VEH_HATCH)->spawnH, 58), PI / 2, TAXI);     // clear of the lanes
-        car_build_vehicle(&w->cars[3], VEH_PICKUP, v3(-6.8f, CAR_SPAWN_H, 114), -PI / 2, PALETTE[1]);
-    } else {
-        w->ncars = 3;
-        car_build_vehicle(&w->cars[1], VEH_HATCH, v3(-5.8f, vehicle_def(VEH_HATCH)->spawnH, 26), PI / 2, PALETTE[1]);
-        car_build_vehicle(&w->cars[2], VEH_PICKUP, v3(5.8f, CAR_SPAWN_H, 30), -PI / 2, PALETTE[2]);
-    }
-    for (int i = 1; i < w->ncars; i++) w->cars[i].ctl = (Controls){0, 0.6f, 0, 1};
-    for (int i = 0; i < w->nduck; i++) w->duck[i].found = duckFound[map][i];   // ducks stay found for the session
-    if (!ducksOn && !getenv("BEAMLITE_PROF")) w->nduck = 0;                   // no duck hunt unless it was ticked on the map menu
+    park_cars(w);
+    set_road_rects(w->cars[0].pos);
+    for (int i = 0; i < w->nduck; i++) w->duck[i].found = duckFound[i];   // ducks stay found for the session
+    if (!ducksOn && !getenv("BEAMLITE_PROF")) w->nduck = 0;               // no duck hunt unless it was ticked on the menu
     if (trafficOn) traffic_init(w, TRAFFIC_CARS, w->cars[0].pos);
     *nextSlot = w->ncars;
+}
+// Move the player to destination d: a fresh car there, the traffic redealt around it, any chase over.
+static void teleport(World *w, int d, int *nextSlot) {
+    startDest = d;
+    spawn_player(w);
+    law_reset(w);
+    if (trafficOn) { traffic_clear(w); traffic_init(w, TRAFFIC_CARS, w->cars[0].pos); }
+    *nextSlot = w->ncars;
+    set_road_rects(w->cars[0].pos);
+    hud_toast(DESTS[d].name);
+}
+
+// The teleport menu (M): every destination, with a strip map of the world showing where each is.
+static int teleOpen, teleSel;
+static void draw_teleport(const World *w) {
+    float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
+    DrawRectangle(0, 0, (int)sw, (int)sh, (Color){0, 0, 0, 140});
+    float pw = fminf(980, sw - 40), x0 = sw * 0.5f - pw * 0.5f, y0 = fmaxf(20, sh * 0.5f - 300);
+    hud_panel(x0, y0, pw, 600);
+    const char *title = "TELEPORT";
+    slash(x0 + 24, y0 + 22, 6, 30, HUD_ORANGE);
+    txt(title, x0 + 40, y0 + 18, 30, RAYWHITE);
+    // The strip map: the coast, each region's box, the highway, the destinations and the player.
+    float mx0 = x0 + 24, mw = pw - 48, my0 = y0 + 66, mh = 150;
+    float wx0 = HWY_X0 - 100, wx1 = HWY_X1 + 100, wz0 = -350, wz1 = 1150, k = fminf(mw / (wx1 - wx0), mh / (wz1 - wz0));
+    mx0 += 0.5f * (mw - (wx1 - wx0) * k); mw = (wx1 - wx0) * k;      // centred, as wide as it needs
+    #define MX(x) (mx0 + ((x) - wx0) * k)
+    #define MY(z) (my0 + mh - ((z) - wz0) * k)
+    DrawRectangle((int)mx0, (int)my0, (int)mw, (int)mh, (Color){44, 62, 40, 255});
+    for (float x = wx0; x < wx1; x += 20) {                 // the sea, north of the shore
+        float z = fminf(wz1, fmaxf(wz0, 0));
+        for (z = wz0; z < wz1 && sea_dist(x, z) < 0; z += 10) ;
+        if (z < wz1) DrawRectangle((int)MX(x), (int)my0, (int)(20 * k) + 1, (int)(MY(z) - my0) + 1, (Color){32, 70, 110, 255});
+    }
+    DrawRectangle((int)MX(HWY_X0), (int)MY(7), (int)((HWY_X1 - HWY_X0) * k), 2, (Color){200, 200, 200, 255});
+    for (int r = 0; r < NREGIONS; r++) {
+        const Region *R = region_get(r);
+        Rectangle b = {MX(R->ox + R->x0), MY(R->oz + R->z1), (R->x1 - R->x0) * k, (R->z1 - R->z0) * k};
+        DrawRectangleLinesEx(b, 1, (Color){255, 255, 255, 90});
+        txt(R->name, b.x + 4, b.y + 4, 13, RAYWHITE);
+    }
+    for (int d = 0; d < NDESTS; d++) {
+        V3 p = dest_pos(d);
+        DrawCircle((int)MX(p.x), (int)MY(p.z), d == teleSel ? 6 : 3.5f, d == teleSel ? HUD_ORANGE : (Color){255, 214, 60, 255});
+    }
+    V3 pp = w->cars[0].pos;
+    DrawCircle((int)MX(pp.x), (int)MY(pp.z), 5, RAYWHITE); DrawCircleLines((int)MX(pp.x), (int)MY(pp.z), 8, RAYWHITE);
+    #undef MX
+    #undef MY
+    // The list.
+    float ly = my0 + mh + 20, colw = (pw - 48) * 0.5f;
+    for (int d = 0; d < NDESTS; d++) {
+        float lx = x0 + 24 + (d >= 6 ? colw : 0), yy = ly + (d % 6) * 40;
+        int sel = d == teleSel;
+        if (sel) DrawRectangle((int)lx - 6, (int)yy - 6, (int)colw - 8, 34, (Color){255, 140, 32, 50});
+        txt(TextFormat("%d", (d + 1) % 10), lx, yy, 20, d < 10 ? (sel ? HUD_ORANGE : HUD_DIM) : (Color){0, 0, 0, 0});
+        txt(DESTS[d].name, lx + 30, yy, 20, sel ? RAYWHITE : HUD_DIM);
+    }
+    const char *hint = "UP / DOWN  choose      ENTER  go      1-9, 0  go straight there      ESC  back";
+    txt(hint, sw * 0.5f - txtw(hint, 16) * 0.5f, y0 + 600 - 34, 16, HUD_DIM);
 }
 
 
@@ -4216,13 +4684,14 @@ static void load_map(World *w, int map, int *nextSlot) {
 // The splash (logo over a picture, two seconds) and the map menu. The pictures are frames from the
 // game itself, kept in assets/; a missing file just leaves a plain backdrop.
 static Texture2D feSplash, feMap[MAP_COUNT];
-static const char *MAP_TITLE[MAP_COUNT] = {"THE TOWN", "NEW YORK CITY", "THE AIRPORT"};
+static const char *MAP_TITLE[MAP_COUNT] = {"THE TOWN", "NEW YORK CITY", "THE AIRPORT", "LAGUARDIA"};
 static const char *MAP_BLURB[MAP_COUNT] = {
     "Where it all starts. A small town at a crossroads, forest on the hills, and the proving ground: launch ramp, washboard and crash wall.",
     "Midtown at full height. Eleven avenues and nine streets of towers, the screens of Times Square, yellow cabs and steaming manholes.",
-    "A bayside airfield with a runway out on a causeway. Fly the airliner or the helicopter, with six kilometres of sky in every direction.",
+    "A bayside airfield with a runway out on a causeway. Fly the airliner or the helicopter, with kilometres of sky in every direction.",
+    "After LaGuardia: two runways crossing by the water, out on piers into the bay, glass concourses full of airliners, and Queens.",
 };
-static const char *MAP_TAGS[MAP_COUNT][3] = {{"PROVING GROUND", "TOWN", "HILLS"}, {"TIMES SQUARE", "290 BUILDINGS", "TRAFFIC"}, {"AIRLINER", "HELICOPTER", "THE BAY"}};
+static const char *MAP_TAGS[MAP_COUNT][3] = {{"PROVING GROUND", "TOWN", "HILLS"}, {"TIMES SQUARE", "290 BUILDINGS", "TRAFFIC"}, {"AIRLINER", "HELICOPTER", "THE BAY"}, {"TWO RUNWAYS", "GATES", "QUEENS"}};
 static const char *FE_COPYRIGHT = "2026 J&J STUDIO";
 
 static Texture2D fe_load(const char *name) {
@@ -4241,7 +4710,7 @@ static Texture2D fe_load(const char *name) {
     return (Texture2D){0};
 }
 static void fe_init(void) {
-    const char *files[MAP_COUNT] = {"map_town.png", "map_newyork.png", "map_airport.png"};
+    const char *files[MAP_COUNT] = {"map_town.png", "map_newyork.png", "map_airport.png", "map_lga.png"};
     feSplash = fe_load("splash.png");
     for (int i = 0; i < MAP_COUNT; i++) feMap[i] = fe_load(files[i]);
 }
@@ -4357,8 +4826,8 @@ static int fe_pick_map(int sel, int cancel) {
     while (!WindowShouldClose()) {
         float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight(), u = fminf(sh / 900.0f, sw / 1440.0f), dt = fminf(GetFrameTime(), 0.05f);
         age += dt;
-        float gap = 30 * u, cw = 410 * u, ih = cw * 9.0f / 16.0f, ch = ih + 250 * u;
-        float x0 = sw * 0.5f - (3 * cw + 2 * gap) * 0.5f, y0 = sh * 0.5f - ch * 0.5f + 56 * u;
+        float gap = 24 * u, cw = fminf(410 * u, (sw - 120 * u - (MAP_COUNT - 1) * gap) / MAP_COUNT), ih = cw * 9.0f / 16.0f, ch = ih + 235 * u;
+        float x0 = sw * 0.5f - (MAP_COUNT * cw + (MAP_COUNT - 1) * gap) * 0.5f, y0 = sh * 0.5f - ch * 0.5f + 56 * u, ts = fminf(42 * u, cw * 0.1f);
         Vector2 m = GetMousePosition();
         int hover = -1, go = 0;
         for (int i = 0; i < MAP_COUNT; i++)
@@ -4371,7 +4840,7 @@ static int fe_pick_map(int sel, int cancel) {
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_SPACE)) go = 1;
         if (hover >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { sel = hover; go = 1; }
         // The duck hunt: off unless ticked. It takes effect when a map is picked.
-        const char *dlabel = "Find the ducks!", *dhint = "24 rubber ducks are hidden on each map. Drive up to one and press Y.";
+        const char *dlabel = "Find the ducks!", *dhint = "40 rubber ducks are hidden around the world, ten in each place. Drive up to one and press Y.";
         float bs = 26 * u, dls = 26 * u, dhs = 17 * u, dw = bs + 14 * u + txtw(dlabel, dls) + 22 * u + txtw(dhint, dhs);
         Rectangle drow = {sw * 0.5f - dw * 0.5f - 12 * u, y0 + ch + 22 * u, dw + 24 * u, bs + 20 * u};
         int dhover = CheckCollisionPointRec(m, drow);
@@ -4388,7 +4857,7 @@ static int fe_pick_map(int sel, int cancel) {
         DrawRectangleGradientV(0, 0, (int)sw, (int)sh, (Color){8, 10, 14, 120}, (Color){8, 10, 14, 235});
         float in = fe_sat(age / 0.35f);
         fe_logo(sw * 0.5f, y0 - 190 * u, 44 * u, in);
-        const char *head = "CHOOSE YOUR MAP";
+        const char *head = "ONE WORLD: WHERE TO START?";
         txt(head, sw * 0.5f - txtw(head, 58 * u) * 0.5f, y0 - 112 * u, 58 * u, fe_a(WHITE, in));
         for (int i = 0; i < MAP_COUNT; i++) {
             float f = fe_sat(1 - fabsf(shown - i)), lift = 14 * u * f, rise = (1 - fe_sat((age - 0.06f * i) / 0.3f)) * 30 * u;
@@ -4400,14 +4869,14 @@ static int fe_pick_map(int sel, int cancel) {
             DrawRectangleGradientV((int)x, (int)(y + ih * 0.6f), (int)cw, (int)(ih * 0.4f) + 1, (Color){16, 19, 26, 0}, fe_a((Color){16, 19, 26, 255}, a));
             txt(TextFormat("%d", i + 1), x + 18 * u, y + 12 * u, 30 * u, fe_a(f > 0.5f ? HUD_ORANGE : (Color){255, 255, 255, 190}, a));
             float ty = y + ih + 4 * u;
-            txt(MAP_TITLE[i], x + 22 * u, ty, 42 * u, fe_a(WHITE, a));
-            slash(x + 22 * u, ty + 46 * u, 60 * u + 60 * u * f, 4 * u, fe_a(HUD_ORANGE, a * (0.35f + 0.65f * f)));
-            fe_wrap(MAP_BLURB[i], x + 22 * u, ty + 64 * u, cw - 44 * u, 19.5f * u, fe_a((Color){206, 211, 220, 255}, a));
+            txt(MAP_TITLE[i], x + 22 * u, ty, ts, fe_a(WHITE, a));
+            slash(x + 22 * u, ty + ts + 4 * u, 60 * u + 60 * u * f, 4 * u, fe_a(HUD_ORANGE, a * (0.35f + 0.65f * f)));
+            fe_wrap(MAP_BLURB[i], x + 22 * u, ty + ts + 22 * u, cw - 44 * u, fminf(19.5f * u, cw * 0.048f), fe_a((Color){206, 211, 220, 255}, a));
             Color tc = fe_a(f > 0.5f ? HUD_ORANGE : HUD_DIM, a);
             for (int k = 0, tx = (int)(x + 22 * u); k < 3; k++) {
                 if (k) { DrawCircle(tx + (int)(8 * u), (int)(y + ch - 26 * u), 2.2f * u, tc); tx += (int)(17 * u); }
-                txt(MAP_TAGS[i][k], (float)tx, y + ch - 34 * u, 15.5f * u, tc);
-                tx += (int)txtw(MAP_TAGS[i][k], 15.5f * u);
+                txt(MAP_TAGS[i][k], (float)tx, y + ch - 34 * u, fminf(15.5f * u, cw * 0.037f), tc);
+                tx += (int)txtw(MAP_TAGS[i][k], fminf(15.5f * u, cw * 0.037f));
             }
             Color line = f > 0.5f ? HUD_ORANGE : (Color){255, 255, 255, 36};
             DrawRectangleLinesEx((Rectangle){x, y, cw, ch}, f > 0.5f ? 3 * u : 1, fe_a(line, a));
@@ -4425,7 +4894,7 @@ static int fe_pick_map(int sel, int cancel) {
             txt(dlabel, tx, by, dls, fe_a(ducksOn ? HUD_ORANGE : WHITE, in));
             txt(dhint, tx + txtw(dlabel, dls) + 22 * u, by + 6 * u, dhs, fe_a(HUD_DIM, in));
         }
-        const char *keys = cancel ? "LEFT / RIGHT  choose      ENTER  drive      F  ducks      ESC  back to the game" : "LEFT / RIGHT  choose      ENTER  drive      F  ducks      or click a map";
+        const char *keys = cancel ? "LEFT / RIGHT  choose      ENTER  drive      F  ducks      ESC  back to the game" : "LEFT / RIGHT  choose      ENTER  drive      F  ducks      or click a place      (M teleports in the game)";
         txt(keys, 70 * u, sh - 52 * u, 20 * u, fe_a(HUD_DIM, in));
         fe_copyright(sw - 70 * u, sh - 52 * u, 20 * u, 2, fe_a(HUD_DIM, in));
         EndDrawing();
@@ -4453,13 +4922,14 @@ int main(void) {
 
     static World world;
     int nextSlot = 3;
-    if (profEnv) load_map(&world, MAP_DEFAULT, &nextSlot);      // profiling and scripted runs go straight in
-    else {                                                       // the logo, then the player picks a map
+    if (profEnv) load_world(&world, &nextSlot);                 // profiling and scripted runs go straight in
+    else {                                                       // the logo, then the player picks where to start
         fe_splash();
         int m = fe_pick_map(MAP_DEFAULT, 0);
         if (getenv("BEAMLITE_FE_SHOT")) { CloseWindow(); return 0; }
         if (!WindowShouldClose()) fe_loading(m);
-        load_map(&world, m, &nextSlot);
+        startDest = MAP_START[m];
+        load_world(&world, &nextSlot);
     }
 
     Camera3D cam = {0};
@@ -4478,7 +4948,7 @@ int main(void) {
     if (profEnv && getenv("BEAMLITE_MAP")) {            // BEAMLITE_MAP=<n>, BEAMLITE_WEATHER=<n>: the map and weather for screenshots
         if (getenv("BEAMLITE_PROF_DAY")) set_env(1);
         if (getenv("BEAMLITE_WEATHER")) weather = atoi(getenv("BEAMLITE_WEATHER"));
-        load_map(&world, atoi(getenv("BEAMLITE_MAP")) % MAP_COUNT, &nextSlot);
+        teleport(&world, MAP_START[atoi(getenv("BEAMLITE_MAP")) % MAP_COUNT], &nextSlot);
         help = 0;
     }
     int profDrive = profEnv && getenv("BEAMLITE_DRIVE");    // BEAMLITE_DRIVE=<vehicle>,<x>,<z>,<heading deg>,<km/h>: the player cruises straight from there
@@ -4487,15 +4957,16 @@ int main(void) {
         sscanf(getenv("BEAMLITE_DRIVE"), "%d,%f,%f,%f,%f", &dv, &dx, &dz, &dh, &kmh);
         float hr = dh * PI / 180.0f;
         playerType = dv % VEH_COUNT;
-        car_build_vehicle(&world.cars[0], playerType, v3(dx, terrain_height(dx, dz) + vehicle_def(playerType)->spawnH, dz), -hr, player_paint());
+        car_build_vehicle(&world.cars[0], playerType, v3(dx, lth(dx, dz) + vehicle_def(playerType)->spawnH, dz), -hr, player_paint());
         for (int i = 0; i < world.cars[0].nn; i++) world.cars[0].n[i].v = v3(cosf(hr) * kmh / 3.6f, 0, sinf(hr) * kmh / 3.6f);
     }
     int profFly = profEnv && getenv("BEAMLITE_PROF_FLY");
-    if (profFly) { load_map(&world, MAP_AIRPORT, &nextSlot); if (world.flyable >= 0) { flying = 1; world.air[world.flyable].pilot = 1; world.air[world.flyable].flaps = 0.5f; } }
+    if (profFly) { if (world.flyable >= 0) { flying = 1; world.air[world.flyable].pilot = 1; world.air[world.flyable].flaps = 0.5f; } }
     int profHeli = profEnv && getenv("BEAMLITE_PROF_HELI");     // scripted helicopter flight: spool up, lift off, fly east
-    if (profHeli) { help = 0; load_map(&world, MAP_AIRPORT, &nextSlot); if (world.heli >= 0) { flying = 2; world.air[world.heli].pilot = 1; } }
+    if (profHeli) { help = 0; if (world.heli >= 0) { flying = 2; world.air[world.heli].pilot = 1; } }
     if (profEnv && !getenv("BEAMLITE_PROF_VSYNC")) SetTargetFPS(0);
     if (profEnv && getenv("BEAMLITE_PROF_DAY")) set_env(1);
+    if (profEnv && getenv("BEAMLITE_TELEMENU")) { teleOpen = 1; teleSel = startDest; }   // scripted runs: show the teleport menu
     if (!profEnv || getenv("BEAMLITE_PROF_SOUND")) audio_init();        // profiling runs are silent unless asked
     if (getenv("BEAMLITE_PROF_SOUND") && !strcmp(getenv("BEAMLITE_PROF_SOUND"), "mute")) soundOff = 1;   // everything runs, nothing is heard
     // BEAMLITE_PROF_CRASH=<map>,<building kind>,<vehicle>,<km/h>: the player is launched at a building's side wall.
@@ -4503,17 +4974,17 @@ int main(void) {
     if (profCrash) {
         int cm = 0, ck = 0, cv = 0; float kmh = 120;
         sscanf(getenv("BEAMLITE_PROF_CRASH"), "%d,%d,%d,%f", &cm, &ck, &cv, &kmh);
-        if (cm != world.map) load_map(&world, cm, &nextSlot);
+        int creg = region_of_map(cm);
         help = 0;
         for (int b = 0, done = 0; b < world.nbld && !done; b++) {
             const Building *B = &world.bld[b];
-            if (B->kind != ck || B->mx.z - B->mn.z < 4) continue;
+            if (B->kind != ck || B->mx.z - B->mn.z < 4 || region_at(B->mn.x, B->mn.z) != creg) continue;
             for (int sd = 0; sd < 2 && !done; sd++) {
                 float nx = sd ? -1.0f : 1.0f, x = sd ? B->mn.x - 30.0f : B->mx.x + 30.0f, z = 0.5f * (B->mn.z + B->mx.z);
                 int clear = 1;
-                for (float d = 1.0f; d < 30.0f && clear; d += 1.5f) clear = !world_point_solid(&world, v3(x - nx * (30.0f - d) * 0 - nx * d, terrain_height(x - nx * d, z) + 1.0f, z));
+                for (float d = 1.0f; d < 30.0f && clear; d += 1.5f) clear = !world_point_solid(&world, v3(x - nx * (30.0f - d) * 0 - nx * d, lth(x - nx * d, z) + 1.0f, z));
                 if (!clear) continue;
-                car_build_vehicle(&world.cars[0], cv, v3(x, terrain_height(x, z) + vehicle_def(cv)->spawnH, z), nx > 0 ? PI : 0.0f, PALETTE[0]);
+                car_build_vehicle(&world.cars[0], cv, v3(x, lth(x, z) + vehicle_def(cv)->spawnH, z), nx > 0 ? PI : 0.0f, PALETTE[0]);
                 for (int i = 0; i < world.cars[0].nn; i++) world.cars[0].n[i].v = v3(-nx * kmh / 3.6f, 0, 0);
                 printf("crash run: from x %.1f z %.1f towards %s, wall at x %.1f\n", x, z, nx > 0 ? "-x" : "+x", sd ? B->mn.x : B->mx.x);
                 done = 1;
@@ -4550,12 +5021,12 @@ int main(void) {
             V3 p = pc->pos;
             skids_forget(0);
             sndHush = 0.3f;
-            car_build_vehicle(pc, playerType, v3(p.x, terrain_height(p.x, p.z) + vehicle_def(playerType)->spawnH + 0.2f, p.z), -hdg, player_paint());
+            car_build_vehicle(pc, playerType, v3(p.x, lth(p.x, p.z) + vehicle_def(playerType)->spawnH + 0.2f, p.z), -hdg, player_paint());
         }
         if (IsKeyPressed(KEY_N) && !flying) {       // drop a parked truck ahead, side-on (unless that's inside a building)
             float hdg = atan2f(pc->fwd.z, pc->fwd.x);
             V3 p = vadd(pc->pos, vscale(vnorm(v3(pc->fwd.x, 0, pc->fwd.z)), 20.0f));
-            p.y = terrain_height(p.x, p.z);
+            p.y = lth(p.x, p.z);
             if (!world_point_solid(&world, vadd(p, v3(0, 1.0f, 0)))) {
                 int slot = world.ncars < MAX_CARS ? world.ncars++ : nextSlot;
                 if (slot == nextSlot) nextSlot = nextSlot + 1 >= MAX_CARS ? 1 : nextSlot + 1;
@@ -4573,23 +5044,25 @@ int main(void) {
             law_reset(&world);
             nextSlot = world.ncars;
         }
-        if (IsKeyPressed(KEY_M) && !profEnv) {          // back to the map menu; Esc there returns to this drive
-            AudioParams quiet = {0};
-            audio_set(&quiet);
-            int m = fe_pick_map(world.map, 1);
-            if (m >= 0) {
-                if (flying == 1) air->pilot = 0;
+        if (teleOpen) {                                 // the teleport menu is up: it takes the keys
+            int go = -1;
+            if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) teleSel = (teleSel + 1) % NDESTS;
+            if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) teleSel = (teleSel + NDESTS - 1) % NDESTS;
+            if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) teleSel = teleSel < 6 ? fminf(teleSel + 6, NDESTS - 1) : teleSel;
+            if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) teleSel = teleSel >= 6 ? teleSel - 6 : teleSel;
+            for (int d = 0; d < NDESTS && d < 10; d++) if (IsKeyPressed(d == 9 ? KEY_ZERO : KEY_ONE + d)) go = d;
+            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) go = teleSel;
+            if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_M)) teleOpen = 0;
+            else if (go >= 0) {
+                if (flying == 1) { air->pilot = 0; air->thr = 0; air->brake = 1; }
                 if (flying == 2) hel->pilot = 0;
-                flying = 0; pickerOpen = 0;
-                fe_loading(m);
-                load_map(&world, m, &nextSlot);
-                sndHush = 0.3f;
+                flying = 0; teleOpen = 0;
+                teleport(&world, go, &nextSlot);
             }
-            continue;
-        }
+        } else if (IsKeyPressed(KEY_M) && !pickerOpen) { teleOpen = 1; teleSel = startDest; }
         if (IsKeyPressed(KEY_U)) {                      // rebuild every knocked-down building
             int n = world_reset_buildings(&world);
-            if (n > 0) { destruction_reset(); build_world_meshes(&world); audio_play_ui(SND_CHIME, 0.8f); }
+            if (n > 0) { destruction_reset(); build_city_meshes(&world); audio_play_ui(SND_CHIME, 0.8f); }
             hud_toast(n ? TextFormat("%d BUILDING%s REBUILT", n, n == 1 ? "" : "S") : "NOTHING TO REBUILD");
         }
         if (IsKeyPressed(KEY_Z)) { soundOff = !soundOff; hud_toast(soundOff ? "SOUND OFF" : "SOUND ON"); }
@@ -4612,7 +5085,7 @@ int main(void) {
             dropsInit = 0;                               // reseed precipitation for the new weather
             if ((weather == 3) != was) { snowCover = weather == 3 ? 1.0f : 0.0f; build_world_meshes(&world); }
         }
-        if (IsKeyPressed(KEY_V) && !flying) { pickerOpen = !pickerOpen; pickerSel = playerType; }
+        if (IsKeyPressed(KEY_V) && !flying && !teleOpen) { pickerOpen = !pickerOpen; pickerSel = playerType; }
         else if (pickerOpen) {
             if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) pickerSel = (pickerSel + VEH_COUNT - 1) % VEH_COUNT;
             if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) pickerSel = (pickerSel + 1) % VEH_COUNT;
@@ -4623,7 +5096,7 @@ int main(void) {
                 V3 p = pc->pos;
                 skids_forget(0);
                 sndHush = 0.3f;
-            car_build_vehicle(pc, playerType, v3(p.x, terrain_height(p.x, p.z) + vehicle_def(playerType)->spawnH + 0.2f, p.z), -hdg, player_paint());
+            car_build_vehicle(pc, playerType, v3(p.x, lth(p.x, p.z) + vehicle_def(playerType)->spawnH + 0.2f, p.z), -hdg, player_paint());
             }
         }
         if (IsKeyPressed(KEY_L)) { set_env((envIdx + 1) % (int)(sizeof ENVS / sizeof ENVS[0])); build_world_meshes(&world); }
@@ -4638,7 +5111,7 @@ int main(void) {
         if (profDrive) { ctl.throttle = getenv("BEAMLITE_GAS") ? (float)atof(getenv("BEAMLITE_GAS")) : 0.3f; ctl.steer = 0; }
         if (up) { if (vF < -1.0f) ctl.brake = 1; else ctl.throttle = 1; }
         if (down) { if (vF > 1.0f) ctl.brake = 1; else ctl.throttle = -1; }
-        if (pickerOpen) ctl = (Controls){0, 0, 0, 1};
+        if (pickerOpen || teleOpen) ctl = (Controls){0, 0, 0, 1};
         if (flying == 2) {
             // Cyclic, pedals and collective go to the helicopter.
             ctl = (Controls){0, 0, 0, 1};
@@ -4670,6 +5143,21 @@ int main(void) {
         pc->ctl = ctl;
 
         traffic_update(&world, paused ? 0.0f : dt * (slowmo ? 0.2f : 1.0f), pc->pos);
+        {   // Driving into another region: say where, and deal the traffic (and any chase) there.
+            static int lastReg = -2; static float roadT;
+            V3 me = flying ? (flying == 2 ? hel->pos : air->pos) : pc->pos;
+            int reg = region_at(me.x, me.z);
+            if (reg >= 0 && reg != lastReg && lastReg != -2 && !teleOpen) hud_toast(region_get(reg)->name);
+            if (reg >= 0) lastReg = reg; else if (lastReg == -2) lastReg = -1;
+            if (trafficOn && !flying && reg >= 0 && reg != traffic_region()) {
+                if (profEnv) printf("into %s at x %.0f: traffic redealt there\n", region_get(reg)->name, me.x);
+                traffic_clear(&world);
+                traffic_init(&world, TRAFFIC_CARS, pc->pos);
+                if (lawState == LAW_WANTED) traffic_pursue(&world, 1);
+                nextSlot = world.ncars;
+            }
+            if ((roadT -= dt) <= 0) { roadT = 1.0f; set_road_rects(me); }
+        }
         if (!paused) law_frame(&world, dt * (slowmo ? 0.2f : 1.0f), flying);
 
         PMARK(0);
@@ -4706,7 +5194,7 @@ int main(void) {
             if (di >= 0 && IsKeyPressed(KEY_Y) && !pickerOpen) {
                 audio_play_ui(SND_QUACK, 0.9f);
                 world.duck[di].found = 1;
-                duckFound[world.map][di] = 1;
+                duckFound[di] = 1;
                 int nf = 0; for (int i = 0; i < world.nduck; i++) nf += world.duck[i].found;
                 V3 q = duck_pos(&world, &world.duck[di], (float)GetTime());
                 for (int k = 0; k < 24; k++) fx_emit(FX_SPARK, vadd(q, v3(0, 0.3f, 0)), vadd(frand3(3.0f), v3(0, 3.0f + 2.0f * frand(), 0)), 0.3f + 0.3f * frand(), 0.25f + 0.3f * frand());
@@ -4725,11 +5213,12 @@ int main(void) {
             emit_spray(&world, sdt);
             update_spray(sdt);
             emit_crash_fx(&world, sdt);
-            if (world.map == MAP_NEWYORK && sdt > 0)        // steam from the stacks and manholes
+            const Region *nyR = region_get(REG_NEWYORK);
+            if (sdt > 0 && fabsf(camPos.x - nyR->ox) < 600 && camPos.z > -300 && camPos.z < 600)   // steam from the stacks and manholes
                 for (int k = 0; k < NY_VENTS; k++) {
                     float n = (NY_VENT[k][2] > 0.5f ? 9.0f : 5.0f) * sdt;
                     for (int q = (int)n + (frand() < n - (int)n); q > 0; q--)
-                        fx_emit(FX_STEAM, v3(NY_VENT[k][0] + (frand() - 0.5f) * 0.3f, NY_VENT[k][2] > 0.5f ? 3.0f : 0.1f, NY_VENT[k][1] + (frand() - 0.5f) * 0.3f),
+                        fx_emit(FX_STEAM, v3(NY_VENT[k][0] + nyR->ox + (frand() - 0.5f) * 0.3f, NY_VENT[k][2] > 0.5f ? 3.0f : 0.1f, NY_VENT[k][1] + nyR->oz + (frand() - 0.5f) * 0.3f),
                                 v3((frand() - 0.5f) * 0.5f, 1.2f + 0.8f * frand(), (frand() - 0.5f) * 0.5f), 3.5f + 2.5f * frand(), 0.5f + 0.4f * frand());
                 }
             heli_fx(&world, sdt);
@@ -4766,7 +5255,7 @@ int main(void) {
         } else if (flying) {                             // chase: well back, rigidly behind (no lag at 250 kt)
             float a = camHeading + PI + camYawOff, dist = camDist * (flying == 2 ? 1.5f : 4.6f);
             V3 want = vadd(tgt, v3(cosf(a) * cosf(camPitch) * dist, sinf(camPitch) * dist, sinf(a) * cosf(camPitch) * dist));
-            float gh = fmaxf(terrain_height(want.x, want.z), AP_SEA_Y) + 1.0f;
+            float gh = fmaxf(lth(want.x, want.z), AP_SEA_Y) + 1.0f;
             if (want.y < gh) want.y = gh;
             camPos = RV(want);
             cam.position = camPos;
@@ -4775,7 +5264,7 @@ int main(void) {
         } else if (camMode == 0) {
             float a = camHeading + PI + camYawOff;
             V3 want = vadd(tgt, v3(cosf(a) * cosf(camPitch) * camDist, sinf(camPitch) * camDist + 0.8f, sinf(a) * cosf(camPitch) * camDist));
-            float gh = terrain_height(want.x, want.z) + 0.5f;
+            float gh = lth(want.x, want.z) + 0.5f;
             if (want.y < gh) want.y = gh;
             // Don't let buildings get between the camera and the truck.
             V3 dir = vsub(want, tgt);
@@ -4829,7 +5318,7 @@ int main(void) {
             V3 eyeS = v3(cam.position.x, cam.position.y, cam.position.z);
             V3 focus = flying ? ap->pos : pc->pos;
             for (int i = 0; i < world.nplanes; i++) if (airframe_near(&world.air[i], focus, 110.0f)) draw_airframe(&world.air[i], 0, eyeS);
-            for (int i = 0; i < world.ncars; i++) if (world.cars[i].active) draw_car(&world.cars[i], 0, eyeS, 0);
+            for (int i = 0; i < world.ncars; i++) if (world.cars[i].active && vlen(vsub(world.cars[i].pos, focus)) < 140.0f) draw_car(&world.cars[i], 0, eyeS, 0);
             depthOnly = 0;
             post_shadow_end();
         }
@@ -4839,8 +5328,7 @@ int main(void) {
         post_begin_scene();
         BeginMode3D(cam);
         post_capture_camera(cam);
-        for (int i = 0; i < CH_N * CH_N; i++) DrawModel(chunks[i], (Vector3){0, 0, 0}, 1.0f, WHITE);
-        for (int i = 0; i < nExt; i++) DrawModel(extChunk[i], (Vector3){0, 0, 0}, 1.0f, WHITE);
+        draw_chunks(cam);
         if (hasFar) DrawModel(farTerrain, (Vector3){0, 0, 0}, 1.0f, WHITE);
         if (hasScenery) {                                // far roads lie on the coarse ground: bias them clear of it
             rlDrawRenderBatchActive();
@@ -4852,14 +5340,9 @@ int main(void) {
         if (hasMarkings) DrawModel(markings, (Vector3){0, 0, 0}, 1.0f, WHITE);
         rlDisableBackfaceCulling();
         post_begin_objects();
-        if (hasFar) {                                    // the bay
+        if (hasSea) {                                    // the sea
             post_water_begin(ENV, RV(AMB), RV(SUNC), (float)GetTime());
-            const float E = AP_FAR * 1.5f;
-            rlBegin(RL_TRIANGLES);
-            rlColor4ub(255, 255, 255, 255); rlNormal3f(0, 1, 0);
-            rlVertex3f(-E, AP_SEA_Y, -E); rlVertex3f(-E, AP_SEA_Y, E); rlVertex3f(E, AP_SEA_Y, E);
-            rlVertex3f(-E, AP_SEA_Y, -E); rlVertex3f(E, AP_SEA_Y, E); rlVertex3f(E, AP_SEA_Y, -E);
-            rlEnd();
+            DrawModel(seaModel, (Vector3){0, 0, 0}, 1.0f, WHITE);
             post_water_end();
         }
         DrawModel(city, (Vector3){0, 0, 0}, 1.0f, WHITE);
@@ -4873,14 +5356,14 @@ int main(void) {
         rlDrawRenderBatchActive();
         rlDisableDepthMask();                      // see-through decals: no depth writes, so overlaps just add up
         draw_skids();
-        draw_tree_shadows();
+        draw_tree_shadows(cam.position);
         rlDrawRenderBatchActive();
         rlEnableDepthMask();
         post_begin_objects();
         if (!beamView) { post_paint_begin(ENV, RV(AMB), RV(SUNC), (float)GetTime()); pbrOn = 1; }
         rlTexCoord2f(0, 0);
         for (int i = 0; i < world.nplanes; i++) if (airframe_in_view(&world.air[i], cam)) draw_airframe(&world.air[i], beamView, v3(cam.position.x, cam.position.y, cam.position.z));
-        for (int i = 0; i < world.ncars; i++) if (world.cars[i].active) draw_car(&world.cars[i], beamView, v3(cam.position.x, cam.position.y, cam.position.z), camMode && i == 0);
+        for (int i = 0; i < world.ncars; i++) if (world.cars[i].active && (i == 0 || car_in_view(&world.cars[i], cam, 900.0f))) draw_car(&world.cars[i], beamView, v3(cam.position.x, cam.position.y, cam.position.z), camMode && i == 0);
         draw_ducks(&world, v3(cam.position.x, cam.position.y, cam.position.z), (float)GetTime());
         if (pbrOn) { pbrOn = 0; post_paint_end(); }
         rlNormal3f(0, 0, 1);
@@ -4942,7 +5425,7 @@ int main(void) {
             env.sunCol = Vector3Scale(env.sunCol, 0.35f);
             env.fogDensity *= 2.2f;
         }
-        if (world.map == MAP_AIRPORT) env.fogDensity *= 0.22f;      // sea air: you can see the far shore
+        env.fogDensity *= 0.5f;                                      // one big world: you can see the next place along
         post_present(&env, (float)GetTime(), weather_wet(), weather_rain());
 #ifdef __APPLE__
         if (profEnv && getenv("BEAMLITE_PROF_GPU")) { PMARK(6); glFinish(); PMARK(5); }   // GPU time of the post chain is booked with the GPU wait
@@ -4954,6 +5437,7 @@ int main(void) {
         else draw_hud(pc, &world, vF, pickerOpen ? (Controls){0} : ctl, slowmo, paused, help);
         if (!noHud) { draw_law_hud(); draw_duck_hud(&world, dt); }
         if (pickerOpen) draw_picker();
+        if (teleOpen) draw_teleport(&world);
         PMARK(6);
         EndDrawing();
         PMARK(7);
@@ -4983,7 +5467,7 @@ int main(void) {
                                                   audio_played(SND_EXPLODE), audio_played(SND_COLLAPSE), audio_played(SND_BREACH), audio_played(SND_TREE), audio_played(SND_SPLASH), audio_played(SND_QUACK), audio_played(SND_ROTOR));
         { int down = 0; for (int i = 0; i < nPoles; i++) down += poles[i].tree >= 0 && world.tree[poles[i].tree].broken;
           printf("lamp poles: %d standing, %d knocked down, %d not solid; player at x %.1f, %.0f km/h\n", nPoles - down, down, nPoles - (int)({ int k = 0; for (int i = 0; i < nPoles; i++) k += poles[i].tree >= 0; k; }), world.cars[0].pos.x, 3.6f * vlen(world.cars[0].vel)); }
-        for (int i = 1; i < world.ncars && i < 4; i++) printf("parked car %d: ground %.2f m, height above it %.2f m, damage %.0f%%\n", i, terrain_height(world.cars[i].pos.x, world.cars[i].pos.z), world.cars[i].pos.y - terrain_height(world.cars[i].pos.x, world.cars[i].pos.z), (car_update_damage(&world.cars[i]), world.cars[i].damage));
+        for (int i = 1; i < world.ncars && i < 4; i++) printf("parked car %d: ground %.2f m, height above it %.2f m, damage %.0f%%\n", i, lth(world.cars[i].pos.x, world.cars[i].pos.z), world.cars[i].pos.y - lth(world.cars[i].pos.x, world.cars[i].pos.z), (car_update_damage(&world.cars[i]), world.cars[i].damage));
         { float worst = 0; for (int i = 1; i < world.ncars; i++) { car_update_damage(&world.cars[i]); if (world.cars[i].damage > worst) worst = world.cars[i].damage; } printf("other cars: %d, worst damage %.0f%%\n", world.ncars - 1, worst); }
         for (int i = 0, k = 0; i < nPoles && k < 3; i++) if (poles[i].sig >= 0) { printf("signal post %d at x %.1f z %.1f, down %d\n", poles[i].sig, poles[i].x, poles[i].z, signal_down(poles[i].sig)); k++; }
         if (prof_substeps) printf("substeps only: %.2f ms per frame (%.1f substeps/frame, %.0f us each)\n", 1000 * prof_sub / (prof_frames[0] + prof_frames[1]), (double)prof_substeps / (prof_frames[0] + prof_frames[1]), 1e6 * prof_sub / prof_substeps);
@@ -4991,9 +5475,9 @@ int main(void) {
         fflush(stdout);
     }
 
-    for (int i = 0; i < CH_N * CH_N; i++) UnloadModel(chunks[i]);
+    for (int k = 0; k < nChunks; k++) { UnloadModel(chunkM[chunkAt[k]]); UnloadModel(chunkLo[chunkAt[k]]); }
     UnloadModel(city); UnloadModel(cityGlow); UnloadModel(cityPool);
-    for (int v = 0; v < TREE_VARIANTS; v++) { UnloadModel(treeModel[0][v]); UnloadModel(treeModel[1][v]); } UnloadModel(stumpModel);
+    for (int v = 0; v < TREE_VARIANTS; v++) { UnloadModel(treeModel[0][v]); UnloadModel(treeModel[1][v]); UnloadModel(pineModel[v]); } UnloadModel(stumpModel);
     audio_shutdown();
     post_shutdown();
     CloseWindow();

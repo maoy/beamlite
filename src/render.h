@@ -35,6 +35,7 @@ void post_set_emissive(float intensity);        // ...and its intensity
 // material id in the colour's alpha (see render.c). bakeAmb/bakeSun are the vertex-light multipliers.
 void post_paint_begin(const Env *e, Vector3 bakeAmb, Vector3 bakeSun, float time);
 void post_paint_end(void);
+Shader post_water_shader(void);                 // for the sea mesh (uniforms come from post_water_begin)
 Shader post_city_shader(void);                  // per-pixel building facades (see render.c); for the city models
 void post_set_city(const Env *e, float time);
 Shader post_foliage_shader(void);               // alpha cut-out leaf cards; for the tree models

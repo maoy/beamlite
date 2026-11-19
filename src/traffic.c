@@ -17,14 +17,20 @@ static const Grid GRID_NEWYORK = {3, 5, {-54, 0, 54}, {0, 47, 75, 103, 128}, {6,
 // Airport landside loop: highway, access road, forecourt, the two service roads and the apron road.
 // The access road stops at the terminal (link 4-7 blocked); the highway east of the access road crosses the ramp.
 static const Grid GRID_AIRPORT = {3, 3, {-60, 0, 108}, {0, 42, 77}, {4, 7, 4}, {7, 6, 3}, 1u << 2, 1, {{4, 7}}, 1};
-static Grid G;
+// LaGuardia: the parkway, the two access roads and the frontage road past the terminals, a loop.
+static const Grid GRID_LGA = {2, 2, {-207, 487}, {0, 162}, {7, 7}, {7, 6}, 0, 0, {{0}}, 1};
+static const Grid *GRIDS[MAP_COUNT] = {&GRID_DEFAULT, &GRID_NEWYORK, &GRID_AIRPORT, &GRID_LGA};
+static Grid G;                                  // the grid in use, and where its region sits
+static float OX, OZ;
+static int GREG = -1;                           // the region the AI drives in
+static void use_region(int reg) { const Region *R = region_get(reg); G = *GRIDS[R->map]; OX = R->ox; OZ = R->oz; }
 static float timer;
 #define CYCLE 30.0f
 
 static int ix_of(int n) { return n % G.nx; }
 static int iz_of(int n) { return n / G.nx; }
-static float node_x(int n) { return G.xs[ix_of(n)]; }
-static float node_z(int n) { return G.zs[iz_of(n)]; }
+static float node_x(int n) { return G.xs[ix_of(n)] + OX; }
+static float node_z(int n) { return G.zs[iz_of(n)] + OZ; }
 
 static int node_on(int n) { return !(G.off >> n & 1); }
 static int blocked(int a, int b) {
@@ -172,7 +178,7 @@ static void spawn(World *w, Ai *a, V3 avoid, float minDist) {
         int type = rnd() < 0.16f ? VEH_PICKUP : VEH_HATCH;
         a->police = (int)(a - ai) % 6 == 0;             // every sixth driver is a patrol car
         if (a->police) type = VEH_POLICE;
-        V3 paint = (w->map == MAP_NEWYORK && rnd() < 0.6f) ? PAINT[0] : PAINT[1 + (int)(rnd() * 6) % 6];
+        V3 paint = (region_get(GREG)->map == MAP_NEWYORK && rnd() < 0.6f) ? PAINT[0] : PAINT[1 + (int)(rnd() * 6) % 6];
         float yaw = atan2f(-dz, dx);                    // car_build: forward = (cos yaw, 0, -sin yaw)
         car_build_vehicle(&w->cars[a->slot], type, v3(x, terrain_height(x, z) + vehicle_def(type)->spawnH, z), yaw, paint);
         a->prev = from; a->cur = to; a->n = 0;
@@ -188,10 +194,16 @@ static void spawn(World *w, Ai *a, V3 avoid, float minDist) {
     w->cars[a->slot].active = 0;
 }
 
-void traffic_set_map(int map) { G = map == MAP_NEWYORK ? GRID_NEWYORK : map == MAP_AIRPORT ? GRID_AIRPORT : GRID_DEFAULT; }
+void traffic_set_map(int map) { GREG = region_of_map(map); use_region(GREG); }
+int traffic_region(void) { return GREG; }
 
 void traffic_init(World *w, int count, V3 avoid) {
-    traffic_set_map(w->map);
+    int reg = region_at(avoid.x, avoid.z);
+    if (reg < 0) {                              // between regions: the nearest one
+        float best = 1e30f;
+        for (int r = 0; r < NREGIONS; r++) { float d = fabsf(avoid.x - region_get(r)->ox); if (d < best) { best = d; reg = r; } }
+    }
+    GREG = reg; use_region(reg);
     memset(ai, 0, sizeof ai);
     chase = 0;
     aiBase = w->ncars; aiCount = 0; respawns = 0; memset(why, 0, sizeof why);
@@ -425,14 +437,32 @@ void traffic_update(World *w, float dt, V3 player) {
 
 // ----------------------------------------------------------------- signals --
 
-int traffic_signal_count(void) {
+// Signals stand in every region that has them, whichever region the traffic is driving in.
+static int region_signals(void) {
     if (G.noSignals) return 0;
     int n = 0;
     for (int node = 0; node < G.nx * G.nz; node++) { int nb[4]; n += neighbours(node, nb); }
     return n;
 }
+int traffic_signal_count(void) {
+    int n = 0;
+    for (int r = 0; r < NREGIONS; r++) { use_region(r); n += region_signals(); }
+    if (GREG >= 0) use_region(GREG);
+    return n;
+}
 
+static void region_signal(int i, V3 *head, V3 *facing, V3 *pole, int *state);
 void traffic_signal(int i, V3 *head, V3 *facing, V3 *pole, int *state) {
+    *state = LIGHT_RED;
+    for (int r = 0; r < NREGIONS; r++) {
+        use_region(r);
+        int k = region_signals();
+        if (i < k) { region_signal(i, head, facing, pole, state); break; }
+        i -= k;
+    }
+    if (GREG >= 0) use_region(GREG);
+}
+static void region_signal(int i, V3 *head, V3 *facing, V3 *pole, int *state) {
     for (int node = 0; node < G.nx * G.nz; node++) {
         int nb[4], k = neighbours(node, nb);
         if (i >= k) { i -= k; continue; }

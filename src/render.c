@@ -200,9 +200,22 @@ static const char *WATER_FS = GLSL SKY_GLSL
     "in vec3 fragPos; in vec3 fragNormal;\n"
     "uniform vec3 waterCol;\n"
     "float sm01(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }\n"
-    "float seaDist(vec2 q) {\n"                               // metres off the shore: the same shoreline the terrain uses
-    "  float shore = 252.0 + 40.0 * sm01(340.0, 270.0, q.x) - 190.0 * sm01(300.0, 420.0, q.x) + 14.0 * sin(q.x * 0.013) + 5.0 * sin(q.x * 0.041 + 1.0);\n"
-    "  return min(q.y - shore, max(q.x - 1325.0, max(116.0 - q.y, q.y - 216.0))); }\n"
+    "float shoreZ(float x) {\n"                              // the same coast the terrain uses (physics.c)
+    "  float ax = x + 2000.0, lx = x - 2100.0;\n"
+    "  float far = 640.0 + 30.0 * sin(x * 0.0021 + 0.7);\n"
+    "  float ap = 252.0 + 40.0 * sm01(340.0, 270.0, ax) - 190.0 * sm01(300.0, 420.0, ax);\n"
+    "  float s = mix(ap, far, sm01(1380.0, 1650.0, ax));\n"
+    "  float lg = 560.0 - 340.0 * sm01(-780.0, -700.0, lx) * sm01(-500.0, -560.0, lx);\n"
+    "  lg = mix(lg, 90.0, sm01(650.0, 790.0, lx));\n"
+    "  s = mix(s, lg, sm01(-1000.0, -880.0, lx));\n"
+    "  return s + 14.0 * sin(ax * 0.013) + 5.0 * sin(ax * 0.041 + 1.0); }\n"
+    "float seaDist(vec2 q) {\n"                               // metres off the shore; causeway and piers are land
+    "  float ax = q.x + 2000.0, lx = q.x - 2100.0;\n"
+    "  float ds = q.y - shoreZ(q.x);\n"
+    "  float dc = max(max(ax - 1325.0, -ax - 400.0), max(116.0 - q.y, q.y - 216.0));\n"
+    "  float p1 = max(max(lx - 832.0, -440.0 - lx), max(454.0 - q.y, q.y - 516.0));\n"
+    "  float p2 = max(max(584.0 - lx, lx - 646.0), max(q.y - 1012.0, 90.0 - q.y));\n"
+    "  return min(ds, min(dc, min(p1, p2))); }\n"
     "float wave(vec2 p) { return noise(p * 0.22 + vec2(time * 0.30, time * 0.17)) + 0.5 * noise(p * 0.71 - vec2(time * 0.42, time * 0.26)); }\n"
     "vec3 skyLite(vec3 r) {\n"                                 // the sky without its clouds: cheap enough for a whole sea
     "  float sd = max(dot(r, sunDir), 0.0);\n"
@@ -942,6 +955,7 @@ void post_water_begin(const Env *e, Vector3 bakeAmb, Vector3 bakeSun, float time
     SetShaderValue(shWater, locWaterCol, &wc, SHADER_UNIFORM_VEC3);
 }
 void post_water_end(void) { EndShaderMode(); }
+Shader post_water_shader(void) { return shWater; }
 
 // Sun shadow map: draw the shadow casters between these two. The map is an orthographic view down the
 // sun's rays, SHADOW_HALF metres either side of `focus`, snapped to whole texels so it doesn't shimmer.

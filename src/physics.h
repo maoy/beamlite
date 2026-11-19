@@ -25,13 +25,19 @@ static inline V3 vrot(V3 v, V3 k, float a) {
 #define MAX_BEAMS 2048
 #define MAX_TRIS 640
 #define MAX_PANELS 12
-#define MAX_CARS 14
-#define MAX_BOXES 1000
-#define MAX_BLD 900
-#define MAX_TREES 2048
-#define GRID_N 100               // collision grid over the 600 m world
+#define MAX_CARS 24
+#define MAX_BOXES 2400
+#define MAX_BLD 1800
+#define MAX_TREES 7000
+// Collision grid over the whole world strip (x WORLD_X0..WORLD_X1, z WORLD_Z0..WORLD_Z1).
+#define WORLD_X0 -2400.0f
+#define WORLD_X1 3200.0f
+#define WORLD_Z0 -420.0f
+#define WORLD_Z1 1200.0f
 #define GRID_CELL 6.0f
-#define MAX_GRID_ITEMS 32000
+#define GRID_NX 934
+#define GRID_NZ 270
+#define MAX_GRID_ITEMS 200000
 
 #define SIM_HZ 1200.0f          // physics substep rate
 #define CAR_SPAWN_H 0.56f       // floor height above ground when the pickup is dropped in (tests)
@@ -154,7 +160,9 @@ typedef struct {
 typedef struct { V3 mn, mx; int bld; int dead; } Box;   // bld: the building it belongs to, or -1; dead: knocked down
 
 // Buildings collide as their box; the rest of this is for the renderer.
-enum { BLD_HOUSE, BLD_SHOP, BLD_APARTMENT, BLD_TOWER, BLD_WAREHOUSE, BLD_WEDGE, BLD_STEPS, BLD_TERMINAL, BLD_ATC, BLD_HANGAR };   // wedge: the screen-clad tower in the bowtie; steps: the red grandstand
+// wedge: the screen-clad tower in the bowtie; steps: the red grandstand; concourse: a glass pier of gates
+// running along z; rotunda: a round terminal (drawn round, collides as its box)
+enum { BLD_HOUSE, BLD_SHOP, BLD_APARTMENT, BLD_TOWER, BLD_WAREHOUSE, BLD_WEDGE, BLD_STEPS, BLD_TERMINAL, BLD_ATC, BLD_HANGAR, BLD_CONCOURSE, BLD_ROTUNDA };
 typedef struct {
     V3 mn, mx;                  // walls (mn.y is below ground on slopes)
     float ground;               // street level at the building
@@ -190,15 +198,32 @@ typedef struct {
     unsigned char kind, broken;
 } Tree;
 
-// ---- maps
-enum { MAP_DEFAULT, MAP_NEWYORK, MAP_AIRPORT, MAP_COUNT };
+// ---- the world
+// One world made of regions laid side by side along a highway that runs east-west (along x, at z = 0)
+// through all of them, with the sea along the north. Each region is one of the original maps, built in
+// its own local frame (origin on the highway) and placed at (ox, oz): the airport and its bay in the
+// west, the town with the proving ground in the middle, New York, and LaGuardia by the water in the east.
+enum { MAP_DEFAULT, MAP_NEWYORK, MAP_AIRPORT, MAP_LGA, MAP_COUNT };
 const char *map_name(int map);
+typedef struct {
+    int map;                    // MAP_*: what is built there
+    float ox, oz;               // where its local origin sits in the world
+    float x0, x1, z0, z1;       // its extent, local
+    const char *name;
+} Region;
+#define NREGIONS 4
+enum { REG_AIRPORT, REG_TOWN, REG_NEWYORK, REG_LGA };
+const Region *region_get(int r);
+int region_at(float x, float z);        // the region whose extent holds (x, z), or -1 (the country between)
+int region_of_map(int map);
+#define HWY_X0 -2300.0f                 // the highway, end to end
+#define HWY_X1 3000.0f
 
 // A parked aircraft: an airliner (nose position and the unit direction from nose to tail) or a
 // helicopter (mast position on the pad, and the direction from nose to tail).
 enum { AC_AIRLINER, AC_HELI };
 typedef struct { float x, z, dx, dz; unsigned seed; int kind; } Plane;
-#define MAX_PLANES 10
+#define MAX_PLANES 16
 
 // Its soft-body airframe (~40 t of nodes and beams on its landing gear; see physics.c).
 #define AF_RINGS 17             // fuselage frames
@@ -243,7 +268,7 @@ void airframe_update_frame(Airframe *A);
 
 // Rubber ducks hidden around the map: behind buildings, under trees, out in the fields, on low roofs
 // (knock the building down, or land on it), afloat in the bay. Get your vehicle up to one and press Y.
-#define MAX_DUCKS 24
+#define MAX_DUCKS 40
 typedef struct {
     V3 p;                       // where it sits (on a roof: the roof top; afloat: the sea surface)
     float yaw;
@@ -253,7 +278,7 @@ typedef struct {
 } Duck;
 
 typedef struct {
-    int map;                    // MAP_*
+    int map;                    // (unused: there is one world)
     Car cars[MAX_CARS]; int ncars;
     Box box[MAX_BOXES]; int nbox;
     Building bld[MAX_BLD]; int nbld;
@@ -267,12 +292,12 @@ typedef struct {
     int heli;                   // the helicopter on the helipad, or -1
     Duck duck[MAX_DUCKS]; int nduck;
     // Uniform grid (CSR) of static obstacles: item < MAX_BOXES is a box, otherwise a tree.
-    int gridStart[GRID_N * GRID_N + 1];
+    int gridStart[GRID_NX * GRID_NZ + 1];
     int gridItem[MAX_GRID_ITEMS];
 } World;
 
 float terrain_height(float x, float z);
-float sea_dist(float x, float z);       // airport map: metres out to sea from the shore (negative on land); elsewhere far inland
+float sea_dist(float x, float z);       // metres out to sea from the shore (negative on land)
 void world_respawn_plane(World *w);     // put the flyable airliner back on the runway threshold
 void world_respawn_heli(World *w);      // put the helicopter back on its pad, rotor stopped
 V3 terrain_normal(float x, float z);
@@ -286,6 +311,7 @@ V3 duck_pos(const World *w, const Duck *d, float time);   // where to draw it no
 #define DUCK_REACH 3.0f
 int duck_near(const World *w, const Car *c);
 
+// The constants below are in each region's own frame (add the region's ox, oz for the world).
 // New York map: a Midtown street grid north of the highway with Broadway cutting across 7th Avenue on a
 // diagonal; the "bowtie" where they cross is centred on (TS_X, TS_Z). Broadway is pedestrian plaza
 // near the crossing.
@@ -348,13 +374,55 @@ static const float AP_HANGARS[3][3] = {{138, 170, 14.0f}, {176, 208, 14.0f}, {21
 #define AP_NHANGARS 4
 static const float AP_NHANGAR[AP_NHANGARS][3] = {{-195, -150, 16.0f}, {-140, -95, 16.0f}, {130, 180, 20.0f}, {190, 245, 18.0f}};   // x0, x1, wall height
 
+// LaGuardia: after the real airport's layout, turned 45 degrees so the two runways run along the axes.
+// Runway 13/31 along the north shore, ending on a pier out in the bay; runway 4/22 crossing it near its
+// east end and running out on a long pier to the north. Terminal B in the middle with two glass
+// concourses, Terminal C to the east, the tower between them, the round Marine Air Terminal on the
+// west shore, the parkway (the highway) along the south.
+#define LG_R1_X0 -380.0f                // runway 13/31
+#define LG_R1_X1 820.0f
+#define LG_R1_Z0 470.0f
+#define LG_R1_Z1 500.0f
+#define LG_R2_X0 600.0f                 // runway 4/22
+#define LG_R2_X1 630.0f
+#define LG_R2_Z0 90.0f
+#define LG_R2_Z1 1000.0f
+#define LG_TWA_X0 -440.0f               // taxiway A, along the south of 13/31
+#define LG_TWA_X1 575.0f
+#define LG_TWA_Z0 430.0f
+#define LG_TWA_Z1 445.0f
+#define LG_TWB_X0 560.0f                // taxiway B, along the west of 4/22
+#define LG_TWB_X1 575.0f
+#define LG_TWB_Z0 110.0f
+#define LG_APRON_X0 -340.0f
+#define LG_APRON_X1 540.0f
+#define LG_APRON_Z0 215.0f
+#define LG_APRON_Z1 425.0f
+#define LG_TB_X0 -170.0f                // Terminal B head house
+#define LG_TB_X1 230.0f
+#define LG_TERM_Z0 175.0f
+#define LG_TERM_Z1 215.0f
+#define LG_TC_X0 300.0f                 // Terminal C
+#define LG_TC_X1 440.0f
+#define LG_FRONT_Z0 156.0f              // the frontage road along both terminals
+#define LG_FRONT_Z1 168.0f
+#define LG_NGATES 5
+static const float LG_GATES[LG_NGATES][4] = {   // nose x, z, and the direction from nose to tail
+    {-136, 250, -1, 0}, {-136, 305, -1, 0}, {196, 250, 1, 0}, {196, 305, 1, 0}, {391, 262, 1, 0}};
+static const float LG_CONC[3][4] = {{-130, -100, 215, 330}, {160, 190, 215, 330}, {355, 385, 210, 300}};   // concourses x0 x1 z0 z1
+#define LG_MAT_X -470.0f                // the Marine Air Terminal (a rotunda)
+#define LG_MAT_Z 230.0f
+#define LG_MAT_R 20.0f
+static const float LG_HANGAR[2][3] = {{-430, -388, 18.0f}, {-382, -342, 16.0f}};   // x0, x1, wall height (z 280..325, doors north)
+
 // 0 none, 1 highway, 2 street/avenue, 3 pedestrian plaza, 4 runway/taxiway/car park asphalt, 5 apron concrete
 int road_at(float x, float z);
-int dirt_at(float x, float z);          // on the dirt washboard section (current map)
-int map_has_broadway(void);
-int road_rects(float (*out)[4], int max, int *nHighway);   // (x0, x1, z0, z1); highways first
+int dirt_at(float x, float z);          // on the dirt washboard section
+int in_midtown(float x, float z);       // in New York's paved core (kerb to kerb)
+// Road rectangles (x0, x1, z0, z1) nearest (x, z), highways first.
+int road_rects(float (*out)[4], int max, int *nHighway, float x, float z);
 
-void world_init(World *w, int map);     // terrain features, the map's streets and buildings, forest
+void world_init(World *w, int map);     // the whole world (map is ignored: kept for the tests' sake)
 int world_add_tree(World *w, float x, float z, float h, int kind);
 void world_build_grid(World *w);        // call after adding obstacles by hand
 int world_point_solid(const World *w, V3 p);
