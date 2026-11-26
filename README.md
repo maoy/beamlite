@@ -47,6 +47,13 @@ xcode-select --install        # once, if you don't have the command line tools
 | I | lights and siren on / off (police SUV) |
 | U | rebuild every knocked-down building (clears the rubble; anything parked on it is moved out) |
 | Tab | fly the airliner on the airport's runway, then the helicopter on its pad, then back to the car |
+| F | get out and walk (car slowed to a crawl, aircraft stopped on the ground); F again beside a car, the airliner or the helicopter gets you in |
+
+On foot: **W / S** walk forward and back, **A / D** turn, **Shift** runs, **Space** jumps, **C**
+looks through your own eyes. You can get into any car you walk up to (it becomes yours; traffic and
+parked cars included), or climb back into the airliner or helicopter. You swim in the sea, walls and
+tree trunks stop you, and a car that hits you knocks you flat for a moment. Police after you follow
+you on foot too, and walking 30 m away from a crash counts as leaving the scene.
 
 Flying the airliner (first **Tab**):
 
@@ -56,7 +63,7 @@ Flying the airliner (first **Tab**):
 | S / W (or ↓ / ↑) | pitch up / down: pull back to climb |
 | A / D (or ← / →) | roll left / right |
 | Q / E | rudder, and nose-wheel steering on the ground |
-| F | flaps: up / take-off / full |
+| G | flaps: up / take-off / full |
 | Space | wheel brakes |
 | C | nose camera |
 | R | put the airliner back on the runway |

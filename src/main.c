@@ -2694,6 +2694,93 @@ static void draw_airframe(const Airframe *A, int beamView, V3 eye) {
 
 static int flying;                              // 0 driving, 1 flying the airliner, 2 the helicopter (Tab on the airport map)
 
+// ---------------------------------------------------------------- on foot ----
+// Press F to get out of whatever you are in (a car slowed to a crawl, an aircraft on the ground) and
+// walk; F again beside a car, the flyable airliner or the helicopter gets you in. The walker is a
+// simple kinematic body: it turns with A/D, walks with W/S (Shift runs), jumps with Space, stands on
+// the ground, is stopped by walls and trunks, swims in the sea, and a car that hits it knocks it down.
+static int onFoot;
+static struct { V3 p, v; float hdg, phase, down, swim; int ground; } me;
+static V3 me_fwd(void) { return v3(cosf(me.hdg), 0, sinf(me.hdg)); }
+static int me_blocked(const World *w, float x, float z, float y) {
+    for (float h = 0.45f; h < 1.7f; h += 0.6f)
+        for (int k = 0; k < 4; k++) {
+            float a = k * 1.5707963f;
+            if (world_point_solid(w, v3(x + 0.28f * cosf(a), y + h, z + 0.28f * sinf(a)))) return 1;
+        }
+    return 0;
+}
+static void me_place(const World *w, V3 p, float hdg) {
+    me.p = v3(p.x, fmaxf(lth(p.x, p.z), p.y), p.z); me.v = v3(0, 0, 0);
+    me.hdg = hdg; me.phase = 0; me.down = 0; me.ground = 1;
+    (void)w;
+}
+static void me_update(World *w, float dt, float turn, float walk, int run, int jump) {
+    if (dt <= 0) return;
+    if (me.down > 0) { me.down -= dt; turn = walk = 0; jump = 0; run = 0; }
+    me.hdg += turn * 2.6f * dt;
+    float g = lth(me.p.x, me.p.z);
+    int water = lsea(me.p.x, me.p.z) > 0 && g < AP_SEA_Y - 1.4f;
+    float want = walk > 0 ? (run ? 6.2f : 1.9f) : walk < 0 ? -1.3f : 0.0f;
+    if (water) want *= 0.6f;
+    V3 f = me_fwd();
+    float k = fminf(1.0f, dt * (me.ground || water ? 9.0f : 1.0f));          // little steering in the air
+    me.v.x += (f.x * want - me.v.x) * k; me.v.z += (f.z * want - me.v.z) * k;
+    if (water) { me.v.y = (AP_SEA_Y - 1.25f - me.p.y) * 3.0f; me.swim = 1; }
+    else { me.v.y -= 9.81f * dt; me.swim = 0; }
+    if (jump && me.ground && !water) me.v.y = 4.3f;
+    float nx = me.p.x + me.v.x * dt, nz = me.p.z + me.v.z * dt;
+    if (!me_blocked(w, nx, nz, me.p.y)) { me.p.x = nx; me.p.z = nz; }        // slide along walls
+    else if (!me_blocked(w, nx, me.p.z, me.p.y)) { me.p.x = nx; me.v.z = 0; }
+    else if (!me_blocked(w, me.p.x, nz, me.p.y)) { me.p.z = nz; me.v.x = 0; }
+    else { me.v.x = me.v.z = 0; }
+    me.p.y += me.v.y * dt;
+    g = lth(me.p.x, me.p.z);
+    me.ground = me.p.y <= g + 0.02f;
+    if (me.p.y < g) { me.p.y = g; if (me.v.y < 0) me.v.y = 0; }
+    float sp = sqrtf(me.v.x * me.v.x + me.v.z * me.v.z);
+    me.phase += sp * dt * (sp > 3.0f ? 2.2f : 3.1f);
+    // A car going faster than a jog that reaches you knocks you flying.
+    for (int i = 0; i < w->ncars && me.down <= 0; i++) {
+        const Car *c = &w->cars[i];
+        if (!c->active || vlen(c->vel) < 4.0f) continue;
+        V3 q = vadd(me.p, v3(0, 0.9f, 0));
+        if (q.x < c->bmin.x - 0.2f || q.x > c->bmax.x + 0.2f || q.z < c->bmin.z - 0.2f || q.z > c->bmax.z + 0.2f || q.y > c->bmax.y + 0.3f) continue;
+        V3 d = vsub(q, c->pos); d.y = 0;
+        if (vdot(d, c->vel) < -1.0f) continue;                                  // it is driving away from you
+        me.v = vadd(vscale(c->vel, 0.9f), v3(0, 3.0f + 0.1f * vlen(c->vel), 0));
+        me.p.y += 0.1f; me.down = 2.5f; me.ground = 0;
+        audio_play(SND_CRASH, fminf(0.6f, vlen(c->vel) * 0.03f), q.x, q.y, q.z);
+    }
+}
+// The walker: legs and arms swinging as it goes, laid flat while knocked down.
+static void draw_walker(void) {
+    V3 F = me_fwd(), U = v3(0, 1, 0), R = v3(-F.z, 0, F.x), base = me.p;
+    if (me.down > 0) { V3 nU = F; F = vscale(U, -1); U = nU; base = vadd(base, v3(0, 0.15f, 0)); }
+    if (me.swim) base = vadd(base, v3(0, 0.0f, 0));
+    float sp = sqrtf(me.v.x * me.v.x + me.v.z * me.v.z), sw = fminf(1.0f, sp / 2.0f) * (sp > 3.0f ? 0.75f : 0.5f), s = sinf(me.phase);
+    if (me.down > 0 || !me.ground) sw *= 0.3f;
+    Color jeans = {44, 58, 92, 255}, shirt = {196, 78, 32, 255}, skin = {214, 170, 136, 255}, hair = {52, 38, 28, 255}, shoe = {30, 30, 32, 255};
+    #define P(x, y, z) vadd(base, vadd(vadd(vscale(F, x), vscale(U, y)), vscale(R, z)))
+    for (int sd = -1; sd <= 1; sd += 2) {               // legs from the hips, arms from the shoulders, swinging opposite
+        float a = sw * s * sd;
+        V3 d = vadd(vscale(F, sinf(a)), vscale(U, -cosf(a))), n = vadd(vscale(F, cosf(a)), vscale(U, sinf(a)));
+        V3 hip = P(0, 0.92f, sd * 0.11f);
+        pbox(vadd(hip, vscale(d, 0.44f)), vscale(n, 0.085f), vscale(d, 0.44f), vscale(R, 0.08f), jeans, MAT_MATTE);
+        pbox(vadd(vadd(hip, vscale(d, 0.88f)), vscale(n, 0.05f)), vscale(n, 0.13f), vscale(d, 0.04f), vscale(R, 0.07f), shoe, MAT_SATIN);
+        float b = -0.9f * a;
+        V3 e = vadd(vscale(F, sinf(b)), vscale(U, -cosf(b))), m = vadd(vscale(F, cosf(b)), vscale(U, sinf(b)));
+        V3 sh = P(0, 1.42f, sd * 0.25f);
+        pbox(vadd(sh, vscale(e, 0.30f)), vscale(m, 0.06f), vscale(e, 0.30f), vscale(R, 0.055f), shirt, MAT_MATTE);
+        pbox(vadd(sh, vscale(e, 0.64f)), vscale(m, 0.05f), vscale(e, 0.05f), vscale(R, 0.045f), skin, MAT_SATIN);
+    }
+    pbox(P(0, 1.18f, 0), vscale(F, 0.12f), vscale(U, 0.27f), vscale(R, 0.21f), shirt, MAT_MATTE);   // torso
+    pbox(P(0, 1.50f, 0), vscale(F, 0.05f), vscale(U, 0.04f), vscale(R, 0.05f), skin, MAT_SATIN);    // neck
+    pbox(P(0.01f, 1.64f, 0), vscale(F, 0.105f), vscale(U, 0.115f), vscale(R, 0.095f), skin, MAT_SATIN);   // head
+    pbox(P(-0.01f, 1.745f, 0), vscale(F, 0.11f), vscale(U, 0.035f), vscale(R, 0.10f), hair, MAT_MATTE);
+    #undef P
+}
+
 // Navigation lights on the flyable airliner (emissive pass): green right tip, red left tip, white tail,
 // a flashing red beacon, strobes, and landing lights at the wing roots when it's dark or you're flying.
 static void draw_airliner_lights(const Airframe *A, float time, int landing) {
@@ -3978,6 +4065,32 @@ static const char *zone_name(V3 wp) {
 // The name of the place the player is in.
 static const char *place_name(V3 p) { int r = region_at(p.x, p.z); return r < 0 ? "THE COUNTRY" : region_get(r)->name; }
 
+static char footPrompt[64];                     // "[F] GET IN ..." when something is close enough
+static void draw_foot_hud(const World *w, int help) {
+    float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
+    const char *zn = zone_name(me.p);
+    hud_panel(16, 16, 74 + txtw(zn, 20), 40);
+    slash(26, 26, 5, 20, HUD_ORANGE); slash(35, 26, 5, 20, HUD_ORANGE);
+    txt(zn, 58, 26, 20, RAYWHITE);
+    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(me.p), ENV->name, WEATHER_NAME[weather], GetFPS());
+    txt(tr, sw - 22 - txtw(tr, 15), 22, 15, HUD_DIM);
+    float px = 16, py = sh - 96, pw = 430, ph = 80;
+    hud_panel(px, py, pw, ph);
+    slash(px + 12, py + 16, 4, 26, HUD_ORANGE);
+    txt(me.down > 0 ? "KNOCKED DOWN" : me.swim ? "SWIMMING" : "ON FOOT", px + 30, py + 14, 28, me.down > 0 ? (Color){240, 60, 50, 255} : RAYWHITE);
+    txt("W/S walk   A/D turn   SHIFT run   SPACE jump   F get in", px + 30, py + 52, 14, HUD_DIM);
+    float kmh = sqrtf(me.v.x * me.v.x + me.v.z * me.v.z) * 3.6f;
+    const char *spd = TextFormat("%.0f", kmh);
+    hud_panel(sw - 176, sh - 96, 160, 80);
+    txt(spd, sw - 176 + 104 - txtw(spd, 46), sh - 86, 46, RAYWHITE);
+    txt("km/h", sw - 176 + 110, sh - 64, 16, HUD_DIM);
+    if (footPrompt[0]) {
+        float tw = txtw(footPrompt, 24), bw = tw + 36, x = sw * 0.5f - bw * 0.5f, y = sh * 0.70f;
+        hud_panel(x, y, bw, 42);
+        txt(footPrompt, x + 18, y + 9, 24, (Color){255, 214, 60, 255});
+    }
+    (void)w; (void)help;
+}
 static void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int slowmo, int paused, int help) {
     float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
     const char *zn = zone_name(pc->pos);
@@ -4028,7 +4141,7 @@ static void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int 
         const char *lines[] = {
             "W/S  throttle / brake / reverse", "A/D  steer      SPACE  handbrake", "MOUSE  orbit camera, wheel to zoom",
             "C  dash cam      B  beam view      V  choose vehicle", "N  spawn truck ahead      X  clear trucks", "Q  recover in place      R  reset to start",
-            "T  slow-mo      P  pause      K  clear skids      H  help", "U  rebuild knocked-down buildings      Y  collect a rubber duck", "Z  sound on / off      I  siren (police SUV)", "G  drop tailgate      L  lighting      O  weather",
+            "T  slow-mo      P  pause      K  clear skids      H  help", "U  rebuild knocked-down buildings      Y  collect a rubber duck", "Z  sound on / off      I  siren (police SUV)", "F  get out / get in      G  drop tailgate (airliner: flaps)", "L  lighting      O  weather",
             "M  teleport      J  traffic",
             "TAB  fly the airliner, then the helicopter (at the airport)",
             "F2  sun shadows + ambient occlusion on / off",
@@ -4086,7 +4199,7 @@ static void draw_flight_hud(const Airframe *A, const World *w, int slowmo, int p
     if (help) {
         const char *lines[] = {
             "SHIFT / CTRL  throttle up / down", "S / W  pitch up / down (pull back to climb)", "A / D  roll left / right", "Q / E  rudder, and nose-wheel steering on the ground",
-            "F  flaps: up / take-off / full      SPACE  wheel brakes", "C  nose camera      B  beam view      R  reset to the runway", "TAB  back to the car      H  help",
+            "G  flaps: up / take-off / full      SPACE  wheel brakes", "C  nose camera      B  beam view      R  reset to the runway", "F  get out (stopped on the ground)      TAB  back to the car      H  help",
             "", "Take-off: flaps to TAKEOFF, full throttle, hold the", "centreline with Q/E, pull back gently at 135 kt.",
             "Landing: flaps FULL, about 140 kt, idle and brake."};
         int n = sizeof lines / sizeof lines[0];
@@ -4252,6 +4365,7 @@ static V3 dest_pos(int d) {
     return v3(D->x + ox, 0, D->z + oz);
 }
 static void spawn_player(World *w) {
+    onFoot = 0;
     skids_forget(0);
     sndHush = 0.3f;
     V3 p = dest_pos(startDest);
@@ -4401,7 +4515,7 @@ static void sound_frame(World *w, Camera3D cam, int flying, const Airframe *ap, 
         if (!c->active || c->exploded) continue;
         float rev = car_rev(i, c, dt), sp = vlen(c->vel);
         float load = fmaxf(c->ctl.throttle, vdot(c->vel, c->fwd) < -0.3f ? c->ctl.brake : 0.0f);
-        int running = i == 0 ? !flying : (sp > 0.5f || c->ctl.throttle > 0.02f);    // parked cars are switched off
+        int running = i == 0 ? !flying && !onFoot : (sp > 0.5f || c->ctl.throttle > 0.02f);    // parked cars are switched off
         float eng = car_engine_health(c);
         if (!running || eng <= 0) continue;                 // a dead engine makes no sound
         load *= eng; rev *= 0.5f + 0.5f * eng;              // a hurt one labours
@@ -4430,7 +4544,7 @@ static void sound_frame(World *w, Camera3D cam, int flying, const Airframe *ap, 
     for (int k = 1; k < AUD_CARS; k++) { P.car[k] = keep[k]; slot[k] = keep[k].id; }
 
     // Wind and tyres, for whatever the listener is riding in.
-    V3 yv = flying && ap ? ap->vel : pc->vel;
+    V3 yv = flying && ap ? ap->vel : onFoot ? me.v : pc->vel;
     float sp = vlen(yv);
     P.wind = fminf(1.0f, powf(sp / 80.0f, 1.6f)) * (inside ? 0.45f : 0.7f) + 0.02f;
     if (!flying) {
@@ -4521,6 +4635,8 @@ static void law_reset(World *w) { lawState = LAW_CLEAR; lawT = lawHeld = lawLost
 static void law_frame(World *w, float dt, int flying) {
     const Car *pc = &w->cars[0];
     float speed = vlen(pc->vel);
+    V3 you = onFoot ? me.p : pc->pos;                   // where the player is (out of the car, on foot)
+    float yourSpeed = onFoot ? vlen(me.v) : speed;
     // Did the player's car just hit someone? Another car close by took damage while the player was moving.
     int hit = 0, hitPolice = 0;
     for (int j = 1; j < w->ncars; j++) {
@@ -4534,25 +4650,25 @@ static void law_frame(World *w, float dt, int flying) {
     lawPrevSpeed = speed;
     if (lawGrace > 0) lawGrace -= dt;
     if (getenv("BEAMLITE_WANTED") && lawState != LAW_WANTED && lawGrace <= 0) hitPolice = 1;     // scripted runs: start wanted
-    if (flying || !pc->active) { if (lawState != LAW_CLEAR) law_reset(w); return; }
+    if (flying || (!pc->active && !onFoot)) { if (lawState != LAW_CLEAR) law_reset(w); return; }
     if (lawState == LAW_CLEAR && hit) {
-        lawState = LAW_AT_SCENE; lawScene = pc->pos; lawT = 0;
-        hud_toast(traffic_police_dist(w, pc->pos) < 1e8f ? "YOU HIT A CAR: STAY AT THE SCENE" : "YOU HIT A CAR");
+        lawState = LAW_AT_SCENE; lawScene = you; lawT = 0;
+        hud_toast(traffic_police_dist(w, you) < 1e8f ? "YOU HIT A CAR: STAY AT THE SCENE" : "YOU HIT A CAR");
     } else if (lawState == LAW_AT_SCENE) {
         lawT += dt;
-        if (hit) { lawScene = pc->pos; lawT = 0; }
-        if (vlen(vsub(pc->pos, lawScene)) > 30.0f) hitPolice = 1;                  // drove off
+        if (hit) { lawScene = you; lawT = 0; }
+        if (vlen(vsub(you, lawScene)) > 30.0f) hitPolice = 1;                  // drove off
         else if (lawT > 12.0f) { lawState = LAW_CLEAR; hud_toast("DETAILS EXCHANGED: FREE TO GO"); }
     }
     if (hitPolice && lawState != LAW_WANTED) {
-        if (traffic_police_dist(w, pc->pos) > 1e8f) { lawState = LAW_CLEAR; return; }      // no police about (traffic is off)
+        if (traffic_police_dist(w, you) > 1e8f) { lawState = LAW_CLEAR; return; }      // no police about (traffic is off)
         lawState = LAW_WANTED; lawHeld = lawLost = 0;
         traffic_pursue(w, 1);
         hud_toast("HIT AND RUN: POLICE IN PURSUIT");
     }
     if (lawState == LAW_WANTED) {
-        float d = traffic_police_dist(w, pc->pos);
-        lawHeld = d < 15.0f && speed < 1.5f ? lawHeld + dt : 0;
+        float d = traffic_police_dist(w, you);
+        lawHeld = d < 15.0f && yourSpeed < 1.5f ? lawHeld + dt : 0;
         lawLost = d > 95.0f ? lawLost + dt : 0;
         if (lawHeld > 3.0f) { law_reset(w); hud_toast("BUSTED"); }
         else if (lawLost > 12.0f) { law_reset(w); hud_toast("YOU LOST THEM"); }
@@ -4966,6 +5082,12 @@ int main(void) {
     if (profHeli) { help = 0; if (world.heli >= 0) { flying = 2; world.air[world.heli].pilot = 1; } }
     if (profEnv && !getenv("BEAMLITE_PROF_VSYNC")) SetTargetFPS(0);
     if (profEnv && getenv("BEAMLITE_PROF_DAY")) set_env(1);
+    if (profEnv && getenv("BEAMLITE_FOOT")) {             // scripted runs: start out of the car, beside it
+        Car *c0 = &world.cars[0];
+        onFoot = 1; me_place(&world, vadd(c0->pos, vscale(c0->right, -(c0->def->beltHalf + 0.8f))), atan2f(c0->fwd.z, c0->fwd.x));
+        float fx, fz;                                    // BEAMLITE_FOOT_AT=<x>,<z>: somewhere else
+        if (getenv("BEAMLITE_FOOT_AT") && sscanf(getenv("BEAMLITE_FOOT_AT"), "%f,%f", &fx, &fz) == 2) me_place(&world, v3(fx, 0, fz), 0);
+    }
     if (profEnv && getenv("BEAMLITE_TELEMENU")) { teleOpen = 1; teleSel = startDest; }   // scripted runs: show the teleport menu
     if (!profEnv || getenv("BEAMLITE_PROF_SOUND")) audio_init();        // profiling runs are silent unless asked
     if (getenv("BEAMLITE_PROF_SOUND") && !strcmp(getenv("BEAMLITE_PROF_SOUND"), "mute")) soundOff = 1;   // everything runs, nothing is heard
@@ -5006,6 +5128,7 @@ int main(void) {
             if (flying == 1) { air->pilot = 0; air->thr = 0; air->pitch = air->roll = air->yaw = 0; air->brake = 1; }
             if (flying == 2) hel->pilot = 0;          // it slows to a hover and lets itself down
             do flying = (flying + 1) % 3; while ((flying == 1 && !air) || (flying == 2 && !hel));
+            onFoot = 0;
             if (flying == 1) air->pilot = 1;
             if (flying == 2) hel->pilot = 1;
             camYawOff = 0;
@@ -5016,7 +5139,7 @@ int main(void) {
             else if (flying == 2) world_respawn_heli(&world);
             else spawn_player(&world);
         }
-        if (IsKeyPressed(KEY_Q) && !flying) {       // recover: upright where you are, keep heading, fresh car
+        if (IsKeyPressed(KEY_Q) && !flying && !onFoot) {       // recover: upright where you are, keep heading, fresh car
             float hdg = atan2f(pc->fwd.z, pc->fwd.x);
             V3 p = pc->pos;
             skids_forget(0);
@@ -5067,7 +5190,7 @@ int main(void) {
         }
         if (IsKeyPressed(KEY_Z)) { soundOff = !soundOff; hud_toast(soundOff ? "SOUND OFF" : "SOUND ON"); }
         if (profEnv && getenv("BEAMLITE_SIREN")) pc->siren = pc->type == VEH_POLICE && !pc->exploded;   // scripted runs: siren on
-        if (IsKeyPressed(KEY_I) && !flying) {       // lights and siren, if this is the police car
+        if (IsKeyPressed(KEY_I) && !flying && !onFoot) {       // lights and siren, if this is the police car
             if (pc->type == VEH_POLICE && !pc->exploded) { pc->siren = !pc->siren; hud_toast(pc->siren ? "SIREN ON" : "SIREN OFF"); }
             else hud_toast("NO SIREN ON THIS VEHICLE");
         }
@@ -5078,14 +5201,86 @@ int main(void) {
         if (IsKeyPressed(KEY_H) || IsKeyPressed(KEY_F1)) help = !help;
         if (IsKeyPressed(KEY_F2)) fancy = !fancy;           // sun shadows + ambient occlusion
         if (IsKeyPressed(KEY_K)) { skidCount = 0; skidHead = 0; }
-        if (IsKeyPressed(KEY_G) && !flying) car_pop_tailgate(pc);
+        if (IsKeyPressed(KEY_G) && !flying && !onFoot) car_pop_tailgate(pc);
+        {   // F: get out of whatever you are in, or into whatever you are standing beside.
+            int near = -1, nearKind = 0; float nd = 1e9f;      // kind: 0 car, 1 airliner, 2 helicopter
+            footPrompt[0] = 0;
+            if (onFoot && !flying) {
+                for (int i = 0; i < world.ncars; i++) {
+                    const Car *c = &world.cars[i];
+                    if (!c->active || c->exploded) continue;
+                    float dx = fmaxf(fmaxf(c->bmin.x - me.p.x, me.p.x - c->bmax.x), 0), dz = fmaxf(fmaxf(c->bmin.z - me.p.z, me.p.z - c->bmax.z), 0), d = sqrtf(dx * dx + dz * dz);
+                    if (d < 1.4f && d < nd) { nd = d; near = i; nearKind = 0; }
+                }
+                const Airframe *cand[2] = {air, hel};
+                for (int k = 0; k < 2; k++) {
+                    const Airframe *A = cand[k];
+                    if (!A || A->c.exploded) continue;
+                    float dx = fmaxf(fmaxf(A->c.bmin.x - me.p.x, me.p.x - A->c.bmax.x), 0), dz = fmaxf(fmaxf(A->c.bmin.z - me.p.z, me.p.z - A->c.bmax.z), 0), d = sqrtf(dx * dx + dz * dz);
+                    if (d < (k ? 2.0f : 3.0f) && d < nd) { nd = d; near = k; nearKind = k + 1; }
+                }
+                if (near >= 0) snprintf(footPrompt, sizeof footPrompt, "[F]  GET IN %s", nearKind == 1 ? "THE AIRLINER" : nearKind == 2 ? "THE HELICOPTER" : near == 0 ? "YOUR CAR" : vehicle_def(world.cars[near].type)->name);
+            }
+            int fKey = IsKeyPressed(KEY_F);
+            if (profEnv && getenv("BEAMLITE_FKEY")) {           // BEAMLITE_FKEY=<frame>,<frame>,...: scripted presses of F
+                char buf[128]; snprintf(buf, sizeof buf, "%s", getenv("BEAMLITE_FKEY"));
+                int fr = prof_frames[0] + prof_frames[1];
+                for (char *t = strtok(buf, ","); t; t = strtok(NULL, ",")) if (atoi(t) == fr) fKey = 1;
+                if (fKey) printf("frame %d: F (on foot %d, flying %d)\n", fr, onFoot, flying);
+            }
+            if (fKey && !teleOpen && !pickerOpen) {
+                if (flying) {                                   // out of an aircraft: only once it is down and stopped
+                    if (ap->onGround && ap->airspeed < 3.0f && ap->agl < 1.0f) {
+                        V3 l = vscale(ap->right, -1.0f);
+                        V3 at = flying == 2 ? vadd(ap->pos, vscale(l, 2.8f)) : vadd(vsub(ap->c.n[ap->noseNode].p, vscale(ap->fwd, 6.0f)), vscale(l, 4.5f));
+                        ap->pilot = 0; ap->thr = 0;
+                        if (flying == 1) { ap->brake = 1; ap->pitch = ap->roll = ap->yaw = 0; }
+                        flying = 0; onFoot = 1; camMode = 0;
+                        me_place(&world, at, atan2f(l.z, l.x));
+                    } else hud_toast(flying == 2 ? "LAND FIRST" : "STOP ON THE GROUND FIRST");
+                } else if (!onFoot) {                           // out of the car, on the driver's side if there is room
+                    if (fabsf(vdot(pc->vel, pc->fwd)) > 4.0f) hud_toast("SLOW DOWN TO GET OUT");
+                    else {
+                        float side = pc->def->beltHalf + 0.75f;
+                        V3 seat = car_local_to_world(pc, v3(pc->def->seat.x, pc->def->seat.y, 0));
+                        V3 at = vadd(seat, vscale(pc->right, -side));
+                        if (me_blocked(&world, at.x, at.z, lth(at.x, at.z))) at = vadd(seat, vscale(pc->right, side));
+                        at.y = lth(at.x, at.z);
+                        onFoot = 1; camMode = 0;
+                        me_place(&world, at, atan2f(pc->fwd.z, pc->fwd.x));
+                        pc->siren = 0;
+                    }
+                } else if (near >= 0) {                         // in: a car (it becomes yours), or one of the aircraft
+                    if (nearKind == 0) {
+                        if (near != 0) {
+                            static Car tmp;
+                            tmp = world.cars[0]; world.cars[0] = world.cars[near]; world.cars[near] = tmp;
+                            traffic_forget_slot(near);
+                            skids_forget(near);
+                            world.cars[near].ctl = (Controls){0, 0.6f, 0, 1};
+                            world.cars[near].siren = 0;
+                        }
+                        skids_forget(0);
+                        sndHush = 0.3f;
+                        playerType = world.cars[0].type;
+                        onFoot = 0;
+                    } else {
+                        flying = nearKind;
+                        Airframe *A = nearKind == 1 ? air : hel;
+                        A->pilot = 1;
+                        if (nearKind == 1) A->brake = 1;
+                        onFoot = 0; camYawOff = 0;
+                    }
+                } else hud_toast("NOTHING TO GET INTO HERE");
+            }
+        }
         if (IsKeyPressed(KEY_O)) {
             int was = weather == 3;
             weather = (weather + 1) % WEATHER_COUNT;
             dropsInit = 0;                               // reseed precipitation for the new weather
             if ((weather == 3) != was) { snowCover = weather == 3 ? 1.0f : 0.0f; build_world_meshes(&world); }
         }
-        if (IsKeyPressed(KEY_V) && !flying && !teleOpen) { pickerOpen = !pickerOpen; pickerSel = playerType; }
+        if (IsKeyPressed(KEY_V) && !flying && !teleOpen && !onFoot) { pickerOpen = !pickerOpen; pickerSel = playerType; }
         else if (pickerOpen) {
             if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) pickerSel = (pickerSel + VEH_COUNT - 1) % VEH_COUNT;
             if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) pickerSel = (pickerSel + 1) % VEH_COUNT;
@@ -5134,29 +5329,37 @@ int main(void) {
             ap->roll = (float)(right - left);
             ap->yaw = (float)(IsKeyDown(KEY_E) - IsKeyDown(KEY_Q));
             ap->thr = fminf(fmaxf(ap->thr + 0.5f * dt * (float)((IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) - (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))), 0.0f), 1.0f);
-            if (IsKeyPressed(KEY_F)) ap->flaps = ap->flaps < 0.25f ? 0.5f : ap->flaps < 0.75f ? 1.0f : 0.0f;
+            if (IsKeyPressed(KEY_G)) ap->flaps = ap->flaps < 0.25f ? 0.5f : ap->flaps < 0.75f ? 1.0f : 0.0f;
             ap->brake = IsKeyDown(KEY_SPACE) ? 1.0f : 0.0f;
             if (profFly) { ap->thr = 1; ap->pitch = ap->airspeed > 72.0f ? -0.35f : 0; ap->brake = 0; }
             if (profFly) prof_sel = ap->agl > 2.0f;
             if (ap->c.exploded) { world_respawn_plane(&world); ap->thr = 0; }
         }
+        if (onFoot && !flying) {                        // walking: the car waits with its handbrake on
+            float turn = (float)(right - left), walk = (float)(up - down);
+            if (profEnv && getenv("BEAMLITE_FOOT")) { walk = 1; turn = 0.35f * sinf((prof_frames[0] + prof_frames[1]) / 150.0f); }
+            if (pickerOpen || teleOpen) turn = walk = 0;
+            me_update(&world, paused ? 0.0f : dt * (slowmo ? 0.2f : 1.0f), turn, walk, IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT), IsKeyPressed(KEY_SPACE));
+            ctl = (Controls){0, 0.6f, 0, 1};
+        }
         pc->ctl = ctl;
+        V3 playerAt = flying ? ap->pos : onFoot ? me.p : pc->pos;
 
-        traffic_update(&world, paused ? 0.0f : dt * (slowmo ? 0.2f : 1.0f), pc->pos);
+        traffic_update(&world, paused ? 0.0f : dt * (slowmo ? 0.2f : 1.0f), playerAt);
         {   // Driving into another region: say where, and deal the traffic (and any chase) there.
             static int lastReg = -2; static float roadT;
-            V3 me = flying ? (flying == 2 ? hel->pos : air->pos) : pc->pos;
-            int reg = region_at(me.x, me.z);
+            V3 at = playerAt;
+            int reg = region_at(at.x, at.z);
             if (reg >= 0 && reg != lastReg && lastReg != -2 && !teleOpen) hud_toast(region_get(reg)->name);
             if (reg >= 0) lastReg = reg; else if (lastReg == -2) lastReg = -1;
             if (trafficOn && !flying && reg >= 0 && reg != traffic_region()) {
-                if (profEnv) printf("into %s at x %.0f: traffic redealt there\n", region_get(reg)->name, me.x);
+                if (profEnv) printf("into %s at x %.0f: traffic redealt there\n", region_get(reg)->name, at.x);
                 traffic_clear(&world);
-                traffic_init(&world, TRAFFIC_CARS, pc->pos);
+                traffic_init(&world, TRAFFIC_CARS, at);
                 if (lawState == LAW_WANTED) traffic_pursue(&world, 1);
                 nextSlot = world.ncars;
             }
-            if ((roadT -= dt) <= 0) { roadT = 1.0f; set_road_rects(me); }
+            if ((roadT -= dt) <= 0) { roadT = 1.0f; set_road_rects(at); }
         }
         if (!paused) law_frame(&world, dt * (slowmo ? 0.2f : 1.0f), flying);
 
@@ -5172,9 +5375,10 @@ int main(void) {
             Car *c = &world.cars[i];
             car_update_frame(c);
             car_update_damage(c);
-            if (c->exploded) {
+            if (c->exploded && c->active) {
                 audio_play(SND_EXPLODE, 0.9f, c->pos.x, c->pos.y, c->pos.z);
-                if (i == 0) spawn_player(&world);
+                if (i == 0 && onFoot) c->active = 0;            // your empty car is gone; you are fine
+                else if (i == 0) spawn_player(&world);
                 else c->active = 0;
             }
         }
@@ -5188,7 +5392,16 @@ int main(void) {
         update_debris(&world, paused ? 0.0f : dt * (slowmo ? 0.2f : 1.0f));
         {                                               // rubber ducks: get up to one in whatever you are driving or flying, press Y
             const Car *you = flying && ap ? &ap->c : &world.cars[0];
-            int di = duck_near(&world, you);
+            int di = -1;
+            if (onFoot && !flying) {
+                float bd = 2.0f * 2.0f;
+                for (int i = 0; i < world.nduck; i++) {
+                    if (world.duck[i].found) continue;
+                    V3 q = duck_pos(&world, &world.duck[i], 0), d = vsub(q, me.p);
+                    float h = d.x * d.x + d.z * d.z;
+                    if (h < bd && fabsf(d.y - 0.3f) < 2.0f) { bd = h; di = i; }
+                }
+            } else di = duck_near(&world, you);
             if (di >= 0 && !duckInReach) { V3 q = duck_pos(&world, &world.duck[di], 0); audio_play(SND_QUACK, 0.45f, q.x, q.y, q.z); }   // it greets you
             duckInReach = di >= 0;
             if (di >= 0 && IsKeyPressed(KEY_Y) && !pickerOpen) {
@@ -5236,6 +5449,11 @@ int main(void) {
         V3 tgt = vadd(pc->pos, v3(0, 0.8f, 0));
         float hdg = atan2f(pc->fwd.z, pc->fwd.x);
         float hRate = fminf(1.0f, dt * (2.0f + fabsf(vF) * 0.08f));
+        if (onFoot && !flying) {
+            tgt = vadd(me.p, v3(0, 1.25f, 0));
+            hdg = me.hdg;
+            hRate = fminf(1.0f, dt * 3.0f);
+        }
         if (flying) {
             airframe_update_frame(ap);
             tgt = vadd(ap->pos, v3(0, flying == 2 ? 1.2f : 2.5f, 0));
@@ -5261,9 +5479,15 @@ int main(void) {
             cam.position = camPos;
             cam.target = RV(tgt);
             cam.up = (Vector3){0, 1, 0};
+        } else if (onFoot && camMode) {                 // first person: the walker's eyes
+            V3 eye = vadd(me.p, v3(0, me.down > 0 ? 0.4f : 1.62f, 0));
+            V3 look = vrot(me_fwd(), v3(0, 1, 0), camYawOff);
+            look = vrot(look, vnorm(vcross(look, v3(0, 1, 0))), -(camPitch - 0.28f) * 0.8f);
+            cam.position = RV(eye); cam.target = RV(vadd(eye, vscale(look, 10.0f))); cam.up = (Vector3){0, 1, 0};
+            camPos = cam.position;
         } else if (camMode == 0) {
-            float a = camHeading + PI + camYawOff;
-            V3 want = vadd(tgt, v3(cosf(a) * cosf(camPitch) * camDist, sinf(camPitch) * camDist + 0.8f, sinf(a) * cosf(camPitch) * camDist));
+            float a = camHeading + PI + camYawOff, cd = onFoot ? fmaxf(camDist * 0.42f, 2.6f) : camDist;
+            V3 want = vadd(tgt, v3(cosf(a) * cosf(camPitch) * cd, sinf(camPitch) * cd + (onFoot ? 0.3f : 0.8f), sinf(a) * cosf(camPitch) * cd));
             float gh = lth(want.x, want.z) + 0.5f;
             if (want.y < gh) want.y = gh;
             // Don't let buildings get between the camera and the truck.
@@ -5310,13 +5534,14 @@ int main(void) {
         post_set_quality(fancy, fancy);
         post_set_city(ENV, (float)GetTime());
         post_set_terrain(ENV, (float)GetTime());
-        if (post_shadow_begin(flying ? RV(ap->pos) : RV(pc->pos), ENV, RV(AMB), RV(SUNC))) {
+        if (post_shadow_begin(RV(playerAt), ENV, RV(AMB), RV(SUNC))) {
             depthOnly = 1;
             DrawModel(city, (Vector3){0, 0, 0}, 1.0f, WHITE);
             draw_collapses(&world, (float)GetTime());
             draw_trees(&world, cam.position);
             V3 eyeS = v3(cam.position.x, cam.position.y, cam.position.z);
-            V3 focus = flying ? ap->pos : pc->pos;
+            V3 focus = playerAt;
+            if (onFoot && !flying) draw_walker();
             for (int i = 0; i < world.nplanes; i++) if (airframe_near(&world.air[i], focus, 110.0f)) draw_airframe(&world.air[i], 0, eyeS);
             for (int i = 0; i < world.ncars; i++) if (world.cars[i].active && vlen(vsub(world.cars[i].pos, focus)) < 140.0f) draw_car(&world.cars[i], 0, eyeS, 0);
             depthOnly = 0;
@@ -5365,6 +5590,7 @@ int main(void) {
         for (int i = 0; i < world.nplanes; i++) if (airframe_in_view(&world.air[i], cam)) draw_airframe(&world.air[i], beamView, v3(cam.position.x, cam.position.y, cam.position.z));
         for (int i = 0; i < world.ncars; i++) if (world.cars[i].active && (i == 0 || car_in_view(&world.cars[i], cam, 900.0f))) draw_car(&world.cars[i], beamView, v3(cam.position.x, cam.position.y, cam.position.z), camMode && i == 0);
         draw_ducks(&world, v3(cam.position.x, cam.position.y, cam.position.z), (float)GetTime());
+        if (onFoot && !flying && !(camMode && me.down <= 0)) draw_walker();
         if (pbrOn) { pbrOn = 0; post_paint_end(); }
         rlNormal3f(0, 0, 1);
         post_end_objects();
@@ -5434,6 +5660,7 @@ int main(void) {
         if (noHud) ;
         else if (flying == 2) draw_heli_hud(ap, &world, slowmo, paused, help);
         else if (flying) draw_flight_hud(ap, &world, slowmo, paused, help);
+        else if (onFoot) draw_foot_hud(&world, help);
         else draw_hud(pc, &world, vF, pickerOpen ? (Controls){0} : ctl, slowmo, paused, help);
         if (!noHud) { draw_law_hud(); draw_duck_hud(&world, dt); }
         if (pickerOpen) draw_picker();
@@ -5467,6 +5694,7 @@ int main(void) {
                                                   audio_played(SND_EXPLODE), audio_played(SND_COLLAPSE), audio_played(SND_BREACH), audio_played(SND_TREE), audio_played(SND_SPLASH), audio_played(SND_QUACK), audio_played(SND_ROTOR));
         { int down = 0; for (int i = 0; i < nPoles; i++) down += poles[i].tree >= 0 && world.tree[poles[i].tree].broken;
           printf("lamp poles: %d standing, %d knocked down, %d not solid; player at x %.1f, %.0f km/h\n", nPoles - down, down, nPoles - (int)({ int k = 0; for (int i = 0; i < nPoles; i++) k += poles[i].tree >= 0; k; }), world.cars[0].pos.x, 3.6f * vlen(world.cars[0].vel)); }
+        if (profEnv) printf("on foot %d: walker at x %.1f z %.1f, %.1f m/s, heading %.0f deg, down %d; driving a %s at x %.0f z %.0f\n", onFoot, me.p.x, me.p.z, vlen(me.v), me.hdg * 57.3f, me.down > 0, vehicle_def(world.cars[0].type)->name, world.cars[0].pos.x, world.cars[0].pos.z);
         for (int i = 1; i < world.ncars && i < 4; i++) printf("parked car %d: ground %.2f m, height above it %.2f m, damage %.0f%%\n", i, lth(world.cars[i].pos.x, world.cars[i].pos.z), world.cars[i].pos.y - lth(world.cars[i].pos.x, world.cars[i].pos.z), (car_update_damage(&world.cars[i]), world.cars[i].damage));
         { float worst = 0; for (int i = 1; i < world.ncars; i++) { car_update_damage(&world.cars[i]); if (world.cars[i].damage > worst) worst = world.cars[i].damage; } printf("other cars: %d, worst damage %.0f%%\n", world.ncars - 1, worst); }
         for (int i = 0, k = 0; i < nPoles && k < 3; i++) if (poles[i].sig >= 0) { printf("signal post %d at x %.1f z %.1f, down %d\n", poles[i].sig, poles[i].x, poles[i].z, signal_down(poles[i].sig)); k++; }

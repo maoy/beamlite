@@ -431,7 +431,7 @@ float traffic_police_dist(const World *w, V3 p) {
 
 void traffic_update(World *w, float dt, V3 player) {
     timer += dt;
-    chaseX = w->cars[0].pos.x; chaseZ = w->cars[0].pos.z;
+    chaseX = player.x; chaseZ = player.z;          // the player: in a car, or on foot
     for (int i = 0; i < aiCount; i++) if (ai[i].active) drive(w, &ai[i], dt, player);
 }
 
