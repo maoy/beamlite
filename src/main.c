@@ -20,6 +20,11 @@
 static double prof_acc[2][8]; static int prof_frames[2]; static int prof_sel; static double prof_sub; static long prof_substeps;   // [0] on the ground, [1] airborne
 static const char *PROF_NAMES[8] = {"input+traffic", "physics", "camera+fx", "shadow pass", "scene draw (CPU)", "GPU wait (scene)", "present+HUD (CPU)", "swap/vsync wait"};
 
+// The clock animation runs on. Scripted runs (BEAMLITE_PROF) count frames at 120 Hz instead of reading the
+// wall clock, so a run draws the same pictures every time.
+static double game_time(void) { return getenv("BEAMLITE_PROF") ? (prof_frames[0] + prof_frames[1]) / 120.0 : GetTime(); }
+static int game_fps(void) { return getenv("BEAMLITE_PROF") ? 120 : GetFPS(); }
+
 static Vector3 RV(V3 a) { return (Vector3){a.x, a.y, a.z}; }
 static V3 SUN, AMB, SUNC;   // baked lighting: sun direction, ambient and sun multipliers
 
@@ -2700,7 +2705,8 @@ static int flying;                              // 0 driving, 1 flying the airli
 // simple kinematic body: it turns with A/D, walks with W/S (Shift runs), jumps with Space, stands on
 // the ground, is stopped by walls and trunks, swims in the sea, and a car that hits it knocks it down.
 static int onFoot;
-static struct { V3 p, v; float hdg, phase, down, swim; int ground; } me;
+typedef struct { V3 p, v; float hdg, phase, down, swim; int ground; } Walker;
+static Walker me;
 static V3 me_fwd(void) { return v3(cosf(me.hdg), 0, sinf(me.hdg)); }
 static int me_blocked(const World *w, float x, float z, float y) {
     for (float h = 0.45f; h < 1.7f; h += 0.6f)
@@ -2984,7 +2990,7 @@ static void police_lens(const Car *c, int side, Color col, int mat) {       // s
 }
 static int police_flash(const Car *c, int side) {       // which half is lit now: two quick flashes a side, in turn
     if (!c->siren) return 0;
-    double ph = fmod(GetTime() * 2.4, 1.0);
+    double ph = fmod(game_time() * 2.4, 1.0);
     return (ph < 0.5) == (side == 0) && fmod(ph * 8.0, 1.0) < 0.6;
 }
 static void draw_police_parts(const Car *c) {
@@ -3378,7 +3384,7 @@ static void respawn_drop(V3 *d, V3 cam, int anywhere) {
 
 static void update_rain(V3 cam, float dt) {
     if (!dropsInit) { for (int i = 0; i < MAX_DROPS; i++) respawn_drop(&drops[i], cam, 1); dropsInit = 1; }
-    float t = (float)GetTime();
+    float t = (float)game_time();
     for (int i = 0; i < MAX_DROPS; i++) {
         V3 *d = &drops[i];
         if (weather == 3)                                // flakes: slow fall, each drifting on its own wobble
@@ -4108,7 +4114,7 @@ static void draw_foot_hud(const World *w, int help) {
     hud_panel(16, 16, 74 + txtw(zn, 20), 40);
     slash(26, 26, 5, 20, HUD_ORANGE); slash(35, 26, 5, 20, HUD_ORANGE);
     txt(zn, 58, 26, 20, RAYWHITE);
-    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(me.p), ENV->name, WEATHER_NAME[weather], GetFPS());
+    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(me.p), ENV->name, WEATHER_NAME[weather], game_fps());
     txt(tr, sw - 22 - txtw(tr, 15), 22, 15, HUD_DIM);
     float px = 16, py = sh - 96, pw = 430, ph = 80;
     hud_panel(px, py, pw, ph);
@@ -4133,7 +4139,7 @@ static void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int 
     hud_panel(16, 16, 74 + txtw(zn, 20), 40);
     slash(26, 26, 5, 20, HUD_ORANGE); slash(35, 26, 5, 20, HUD_ORANGE);
     txt(zn, 58, 26, 20, RAYWHITE);
-    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(w->cars[0].pos), ENV->name, WEATHER_NAME[weather], GetFPS());
+    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(w->cars[0].pos), ENV->name, WEATHER_NAME[weather], game_fps());
     txt(tr, sw - 22 - txtw(tr, 15), 22, 15, HUD_DIM);
 
     float px = 16, py = sh - 142, pw = 470, ph = 126;
@@ -4196,7 +4202,7 @@ static void draw_flight_hud(const Airframe *A, const World *w, int slowmo, int p
     hud_panel(16, 16, 74 + txtw(zn, 20), 40);
     slash(26, 26, 5, 20, HUD_ORANGE); slash(35, 26, 5, 20, HUD_ORANGE);
     txt(zn, 58, 26, 20, RAYWHITE);
-    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(A->pos), ENV->name, WEATHER_NAME[weather], GetFPS());
+    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(A->pos), ENV->name, WEATHER_NAME[weather], game_fps());
     txt(tr, sw - 22 - txtw(tr, 15), 22, 15, HUD_DIM);
 
     float px = 16, py = sh - 116, pw = 560, ph = 100;
@@ -4251,7 +4257,7 @@ static void draw_heli_hud(const Airframe *A, const World *w, int slowmo, int pau
     hud_panel(16, 16, 74 + txtw(zn, 20), 40);
     slash(26, 26, 5, 20, HUD_ORANGE); slash(35, 26, 5, 20, HUD_ORANGE);
     txt(zn, 58, 26, 20, RAYWHITE);
-    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(A->pos), ENV->name, WEATHER_NAME[weather], GetFPS());
+    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(A->pos), ENV->name, WEATHER_NAME[weather], game_fps());
     txt(tr, sw - 22 - txtw(tr, 15), 22, 15, HUD_DIM);
 
     float px = 16, py = sh - 116, pw = 560, ph = 100;
@@ -4713,7 +4719,7 @@ static void law_frame(World *w, float dt, int flying) {
 static void draw_law_hud(void) {
     if (lawState != LAW_WANTED) return;
     float sw = (float)GetScreenWidth();
-    int blue = fmod(GetTime() * 2.4, 1.0) < 0.5;
+    int blue = fmod(game_time() * 2.4, 1.0) < 0.5;
     const char *t = "WANTED";
     float w = txtw(t, 26), x = sw * 0.5f - w * 0.5f, y = 112;
     DrawRectangle((int)(x - 44), (int)y - 6, (int)(w + 88), 38, (Color){10, 12, 16, 200});
@@ -4976,7 +4982,7 @@ static int fe_pick_map(int sel, int cancel) {
     if (getenv("BEAMLITE_FE_DUCKS")) ducksOn = 1;
     if (getenv("BEAMLITE_FE_SEL")) sel = atoi(getenv("BEAMLITE_FE_SEL")) % MAP_COUNT;
     while (!WindowShouldClose()) {
-        float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight(), u = fminf(sh / 900.0f, sw / 1440.0f), dt = fminf(GetFrameTime(), 0.05f);
+        float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight(), u = fminf(sh / 900.0f, sw / 1440.0f), dt = getenv("BEAMLITE_FE_SHOT") ? 1.0f / 60.0f : fminf(GetFrameTime(), 0.05f);
         age += dt;
         float gap = 24 * u, cw = fminf(410 * u, (sw - 120 * u - (MAP_COUNT - 1) * gap) / MAP_COUNT), ih = cw * 9.0f / 16.0f, ch = ih + 235 * u;
         float x0 = sw * 0.5f - (MAP_COUNT * cw + (MAP_COUNT - 1) * gap) * 0.5f, y0 = sh * 0.5f - ch * 0.5f + 56 * u, ts = fminf(42 * u, cw * 0.1f);
@@ -5063,6 +5069,7 @@ int main(void) {
     if (getenv("BEAMLITE_PROF")) weather = 1;
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE | ((getenv("BEAMLITE_PROF") && !getenv("BEAMLITE_PROF_VSYNC")) ? 0 : FLAG_VSYNC_HINT));
     InitWindow(1440, 900, "BeamLite — soft-body driving");
+    if (getenv("BEAMLITE_PROF") || getenv("BEAMLITE_FE_SHOT")) SetRandomSeed(1);
     SetExitKey(KEY_NULL);
     SetTargetFPS(120);
 
@@ -5152,7 +5159,12 @@ int main(void) {
     if (profEnv) printf("display %d Hz, window %dx%d (render %dx%d), vsync %s\n", GetMonitorRefreshRate(GetCurrentMonitor()), GetScreenWidth(), GetScreenHeight(), GetRenderWidth(), GetRenderHeight(), getenv("BEAMLITE_PROF_VSYNC") ? "on" : "off");   // uncapped; vsync is off via config in profile runs
 
     while (!WindowShouldClose()) {
-        if (profEnv) { pt = GetTime(); prof_frames[prof_sel]++; if (pt - profT0 > profEnd) break; }
+        if (profEnv) {                            // BEAMLITE_PROF_FRAMES=<n>: stop after that many frames instead
+            pt = GetTime();
+            const char *nf = getenv("BEAMLITE_PROF_FRAMES");
+            if (nf ? prof_frames[0] + prof_frames[1] >= atoi(nf) : pt - profT0 > profEnd) break;
+            prof_frames[prof_sel]++;
+        }
         float dt = fminf(GetFrameTime(), 1.0f / 20.0f);
         if (profEnv) dt = 1.0f / 120.0f;      // the target: a 120 Hz frame is 10 physics substeps
         Car *pc = &world.cars[0];
@@ -5445,7 +5457,7 @@ int main(void) {
                 world.duck[di].found = 1;
                 duckFound[di] = 1;
                 int nf = 0; for (int i = 0; i < world.nduck; i++) nf += world.duck[i].found;
-                V3 q = duck_pos(&world, &world.duck[di], (float)GetTime());
+                V3 q = duck_pos(&world, &world.duck[di], (float)game_time());
                 for (int k = 0; k < 24; k++) fx_emit(FX_SPARK, vadd(q, v3(0, 0.3f, 0)), vadd(frand3(3.0f), v3(0, 3.0f + 2.0f * frand(), 0)), 0.3f + 0.3f * frand(), 0.25f + 0.3f * frand());
                 hud_toast(nf == world.nduck ? TextFormat("ALL %d DUCKS FOUND!", nf) : TextFormat("RUBBER DUCK  %d / %d", nf, world.nduck));
             }
@@ -5568,12 +5580,12 @@ int main(void) {
         PMARK(2);
         // ---- sun shadow map: the casters, seen from the sun
         post_set_quality(fancy, fancy);
-        post_set_city(ENV, (float)GetTime());
-        post_set_terrain(ENV, (float)GetTime());
+        post_set_city(ENV, (float)game_time());
+        post_set_terrain(ENV, (float)game_time());
         if (post_shadow_begin(RV(playerAt), ENV, RV(AMB), RV(SUNC))) {
             depthOnly = 1;
             DrawModel(city, (Vector3){0, 0, 0}, 1.0f, WHITE);
-            draw_collapses(&world, (float)GetTime());
+            draw_collapses(&world, (float)game_time());
             draw_trees(&world, cam.position);
             V3 eyeS = v3(cam.position.x, cam.position.y, cam.position.z);
             V3 focus = playerAt;                         // (the walker stays out of the sun's shadow map: at 6 cm a texel,
@@ -5602,15 +5614,15 @@ int main(void) {
         rlDisableBackfaceCulling();
         post_begin_objects();
         if (hasSea) {                                    // the sea
-            post_water_begin(ENV, RV(AMB), RV(SUNC), (float)GetTime());
+            post_water_begin(ENV, RV(AMB), RV(SUNC), (float)game_time());
             DrawModel(seaModel, (Vector3){0, 0, 0}, 1.0f, WHITE);
             post_water_end();
         }
         DrawModel(city, (Vector3){0, 0, 0}, 1.0f, WHITE);
-        draw_collapses(&world, (float)GetTime());
+        draw_collapses(&world, (float)game_time());
         draw_breaches(&world);
         draw_debris(cam.position);
-        if (hasScreens) { post_set_billboards((float)GetTime(), 1.4f + 1.6f * ENV->lights); DrawModel(screens, (Vector3){0, 0, 0}, 1.0f, WHITE); }
+        if (hasScreens) { post_set_billboards((float)game_time(), 1.4f + 1.6f * ENV->lights); DrawModel(screens, (Vector3){0, 0, 0}, 1.0f, WHITE); }
         draw_trees(&world, cam.position);
         if (hasScenery) { DrawModel(scTown, (Vector3){0, 0, 0}, 1.0f, WHITE); for (int i = 0; i < nScTrees; i++) DrawModel(scTrees[i], (Vector3){0, 0, 0}, 1.0f, WHITE); }
         post_end_objects();
@@ -5622,11 +5634,11 @@ int main(void) {
         rlDrawRenderBatchActive();
         rlEnableDepthMask();
         post_begin_objects();
-        if (!beamView) { post_paint_begin(ENV, RV(AMB), RV(SUNC), (float)GetTime()); pbrOn = 1; }
+        if (!beamView) { post_paint_begin(ENV, RV(AMB), RV(SUNC), (float)game_time()); pbrOn = 1; }
         rlTexCoord2f(0, 0);
         for (int i = 0; i < world.nplanes; i++) if (airframe_in_view(&world.air[i], cam)) draw_airframe(&world.air[i], beamView, v3(cam.position.x, cam.position.y, cam.position.z));
         for (int i = 0; i < world.ncars; i++) if (world.cars[i].active && (i == 0 || car_in_view(&world.cars[i], cam, 900.0f))) draw_car(&world.cars[i], beamView, v3(cam.position.x, cam.position.y, cam.position.z), camMode && i == 0);
-        draw_ducks(&world, v3(cam.position.x, cam.position.y, cam.position.z), (float)GetTime());
+        draw_ducks(&world, v3(cam.position.x, cam.position.y, cam.position.z), (float)game_time());
         if (onFoot && !flying && !(camMode && me.down <= 0)) draw_walker();
         if (pbrOn) { pbrOn = 0; post_paint_end(); }
         rlNormal3f(0, 0, 1);
@@ -5649,8 +5661,8 @@ int main(void) {
         if (!beamView) draw_all_car_lights(&world, lightsOn);
         if (camMode && !beamView) { post_emissive_begin(0.6f + 1.4f * ENV->lights); draw_gauges(pc); post_emissive_end(); }
         post_emissive_begin(3.5f); draw_signal_lamps(1); post_emissive_end();
-        if (world.flyable >= 0 && !beamView) draw_airliner_lights(&world.air[world.flyable], (float)GetTime(), lightsOn || flying == 1);
-        if (world.heli >= 0 && !beamView) draw_heli_lights(&world.air[world.heli], (float)GetTime(), lightsOn || flying == 2);
+        if (world.flyable >= 0 && !beamView) draw_airliner_lights(&world.air[world.flyable], (float)game_time(), lightsOn || flying == 1);
+        if (world.heli >= 0 && !beamView) draw_heli_lights(&world.air[world.heli], (float)game_time(), lightsOn || flying == 2);
         post_emissive_begin(0.5f); draw_signal_lamps(0); post_emissive_end();
         if (lightsOn) {
             rlDrawRenderBatchActive();
@@ -5689,7 +5701,7 @@ int main(void) {
             env.fogDensity *= 2.2f;
         }
         env.fogDensity *= 0.5f;                                      // one big world: you can see the next place along
-        post_present(&env, (float)GetTime(), weather_wet(), weather_rain());
+        post_present(&env, (float)game_time(), weather_wet(), weather_rain());
 #ifdef __APPLE__
         if (profEnv && getenv("BEAMLITE_PROF_GPU")) { PMARK(6); glFinish(); PMARK(5); }   // GPU time of the post chain is booked with the GPU wait
 #endif

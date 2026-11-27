@@ -11,3 +11,6 @@
 
 # Generated audio preview
 /sounds-preview.wav
+
+# Makefile and check outputs
+/build/
