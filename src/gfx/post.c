@@ -24,8 +24,6 @@ static int locCity[U_COUNT], locCityNight;
 static int locWater[U_COUNT], locWaterCol;
 static int locPaint[U_COUNT], locPaintAmb, locPaintSun, locPaintGround, locPaintLamp, locAO[U_COUNT];
 static int locShMap, locShVP, locShAmb, locShSun, locShOn, locShTexel, locAoTex, locAoOn;
-#define SHADOW_RES 2048
-#define SHADOW_HALF 60.0f                       // the shadow map covers this far either side of its focus
 static RenderTexture2D shadowRT;
 static Matrix lightVP;
 static int shadowReady, shadowDrawn, aoEnabled = 1, shadowsEnabled = 1;

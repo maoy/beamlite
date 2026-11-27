@@ -43,6 +43,8 @@ Shader post_terrain_shader(void);               // per-pixel ground (grass, rock
 void post_set_terrain(const Env *e, float time);   // once a frame, before drawing them
 void post_water_begin(const Env *e, Vector3 bakeAmb, Vector3 bakeSun, float time);   // draw the sea surface between these
 void post_water_end(void);
+#define SHADOW_RES 2048
+#define SHADOW_HALF 60.0f                       // the shadow map covers this far either side of its focus
 // Sun shadows. post_shadow_begin returns 1 when the map is due a refresh: then draw the casters
 // (depth only) and call post_shadow_end. post_shadow_active: shadows are in effect this frame.
 int post_shadow_begin(Vector3 focus, const Env *e, Vector3 bakeAmb, Vector3 bakeSun);

@@ -178,9 +178,14 @@ collect it. The count shows at the top of the screen.
 
 ```bash
 make test             # headless physics and audio tests
+make test-render      # the lighting passes, drawn for real (needs a display)
 tools/check.sh save   # before a change that should not alter behaviour...
 tools/check.sh        # ...and after it: same test output, scripted runs and screenshots?
 ```
+
+`tests/test_render.c` draws one scene at the map origin and again kilometres away, through the real
+shadow, occlusion and atmosphere passes, and fails if the pictures differ: positions rebuilt from
+the depth buffer must not lose precision far from the origin.
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): where everything lives, and how to add things.
 - [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md): the physics, traffic, rendering and sound.

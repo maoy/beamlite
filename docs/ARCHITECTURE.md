@@ -58,7 +58,8 @@ airport's coastline shapes in `sim/coast.h`. The title menu lays out one card pe
 
 ## Checking a change
 
-`make test` for the headless tests. For changes that should not alter behaviour, run
+`make test` for the headless tests and `make test-render` for the lighting passes (it opens a hidden
+window; `./build/test_render <folder>` keeps its pictures, with the differences marked). For changes that should not alter behaviour, run
 `tools/check.sh save` first and `tools/check.sh` after: it compares test output, the printed results
 of 23 scripted runs, and their screenshots. It opens game windows for several minutes. Three of the
 runs press keys (`BEAMLITE_KEYS`); the mouse is not scripted.

@@ -53,8 +53,17 @@ $(BUILD)/pngdiff: tools/pngdiff.c | $(RL_DEP)
 	@mkdir -p $(BUILD)
 	$(CC) -O2 -std=c11 $(RL_CFLAGS) $< $(RL_LIBS) -lm -o $@
 
+# the lighting passes, drawn for real: needs a display, so it is not part of `make test`
+RENDER_OBJ := $(patsubst %.c,$(BUILD)/%.o,src/gfx/post.c src/gfx/env.c $(wildcard src/gfx/shaders/*.c))
+$(BUILD)/test_render: tests/test_render.c $(RENDER_OBJ)
+	$(CC) $(CFLAGS) -Isrc $(RL_CFLAGS) $< $(RENDER_OBJ) $(RL_LIBS) -lm -o $@
+
+test-render: $(BUILD)/test_render
+	@command -v caffeinate >/dev/null && caffeinate -u -t 1; ./$(BUILD)/test_render
+
+.PHONY: test-render
 test: $(BUILD)/test_physics $(BUILD)/test_audio
 	cd $(BUILD) && ./test_physics && ./test_audio
 
 clean:
-	rm -rf $(BUILD)/src $(BUILD)/test_physics $(BUILD)/test_audio $(BUILD)/pngdiff beamlite
+	rm -rf $(BUILD)/src $(BUILD)/test_physics $(BUILD)/test_audio $(BUILD)/test_render $(BUILD)/pngdiff beamlite
