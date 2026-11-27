@@ -177,11 +177,33 @@ collect it. The count shows at the top of the screen.
 ## Development
 
 ```bash
-make test             # headless physics and audio tests
+make test             # headless: physics, the world as loaded, audio
 make test-render      # the lighting passes, drawn for real (needs a display)
+make test-controls    # keys pressed in the real game, and what they did (needs a display)
 tools/check.sh save   # before a change that should not alter behaviour...
 tools/check.sh        # ...and after it: same test output, scripted runs and screenshots?
 ```
+
+`tests/test_render.c` draws one scene at the map origin and again kilometres away, through the real
+shadow, occlusion and atmosphere passes, and fails if the pictures differ: positions rebuilt from
+the depth buffer must not lose precision far from the origin.
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): where everything lives, and how to add things.
+- [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md): the physics, traffic, rendering and sound.
+
+Every test fails with a non-zero exit status, and says what was wrong.
+
+- `tests/test_physics.c`: acceleration, braking, cornering, crashes, trees, buildings, traffic, the
+  aircraft, ducks, damage and the police, each held to a range. It also writes wireframe snapshots
+  (`build/test_physics pursuit` runs only the police pursuit check).
+- `tests/test_world.c`: every vehicle put at every teleport spot, the parked cars, traffic and the
+  aircraft rest unharmed; no land by the shore lies below the sea; street poles stop a slow car and
+  give way to a fast one.
+- `tests/test_audio.c`: every sound is rendered without opening an audio device and its level checked
+  (`build/test_audio sounds.wav` also writes them all out to listen to).
+- `tests/test_controls.sh`: presses keys in the game and checks the result.
+
+GitHub Actions runs `make test` and the build on every push (`.github/workflows/test.yml`).
 
 `tests/test_render.c` draws one scene at the map origin and again kilometres away, through the real
 shadow, occlusion and atmosphere passes, and fails if the pictures differ: positions rebuilt from

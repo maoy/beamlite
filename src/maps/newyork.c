@@ -2,6 +2,7 @@
 #include "maps/roads.h"
 #include "maps/build.h"
 #include "maps/region_def.h"
+#include "maps/poles.h"
 #include "maps/blocks.h"
 
 static const Rect NY_STREETS[] = {                               // (keep in step with NY_AV / NY_ST in maps/layout.h)
@@ -57,8 +58,29 @@ static void build_newyork(World *w) {
 static float newyork_grade(float lx, float lz) { return 1.0f - smooth01(-45.0f, -12.0f, lz) * smooth01(360.0f, 320.0f, fabsf(lx)) * smooth01(380.0f, 330.0f, lz); }
 static int newyork_built_up(float x, float z) { (void)x; return z > CITY_Z0 - 2; }
 
+// cabs on 7th Avenue
+static const ParkedCar NEWYORK_PARKED[] = {{VEH_HATCH, -6.8f, 24, -1.57079632679f, PARK_TAXI}, {VEH_HATCH, 6.8f, 58, 1.57079632679f, PARK_TAXI}, {VEH_PICKUP, -6.8f, 114, -1.57079632679f, 1}};
+
+// Lamps along every avenue and cross-street kerb.
+static void newyork_lamps(World *w) {
+    for (int i = 0; i < NY_NAV; i++) {
+        float x0 = NY_AV[i][0] - NY_AV[i][1], x1 = NY_AV[i][0] + NY_AV[i][1];
+        for (float z = 16; z < NY_GRID_Z - 4; z += 24) {
+            add_lamp(w, x0 - 0.7f, z, 1, 0);
+            add_lamp(w, x1 + 0.7f, z + 12, -1, 0);
+        }
+    }
+    for (int j = 0; j < NY_NST; j++)
+        for (float x = -NY_GRID_X + 4; x < NY_GRID_X - 4; x += 26) {
+            add_lamp(w, x, NY_ST[j][0] - 0.7f, 0, 1);
+            add_lamp(w, x + 13, NY_ST[j][1] + 0.7f, 0, -1);
+        }
+}
+
 const RegionDef NEWYORK_DEF = {
+    .parked = NEWYORK_PARKED, .nparked = NELEM(NEWYORK_PARKED),
     .build = build_newyork,
+    .lamps = newyork_lamps,
     .roads = {NULL, 0, NY_STREETS, NELEM(NY_STREETS), NULL, 0, NULL, 0, 1},
     .traffic = {3, 5, {-54, 0, 54}, {0, 47, 75, 103, 128}, {6, 8, 6}, {7, 3, 3, 3, 4}, 1u << 2, 0, {{0}}, 0},
     .grade = newyork_grade,

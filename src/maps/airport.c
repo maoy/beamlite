@@ -3,6 +3,7 @@
 #include "maps/roads.h"
 #include "maps/build.h"
 #include "maps/region_def.h"
+#include "maps/poles.h"
 #include "maps/blocks.h"
 
 static const Rect AP_STREETS[] = {
@@ -63,8 +64,23 @@ static float airport_grade(float lx, float lz) {
 }
 static int airport_built_up(float x, float z) { return fabsf(x) < 268.0f && z > 6.0f && z < 275.0f; }
 
+// cabs at the departures kerb
+static const ParkedCar AIRPORT_PARKED[] = {{VEH_HATCH, -20, 47, 0, PARK_TAXI}, {VEH_HATCH, -12, 47, 0, PARK_TAXI}, {VEH_PICKUP, 60, 47, 0, 2}};
+
+static void airport_lamps(World *w) {
+    for (float x = -60; x < 104; x += 18) {                // forecourt lamps
+        add_lamp(w, x, 35.3f, 0, 1);
+    }
+    for (float z = 12; z < 76; z += 20) {
+        add_lamp(w, -64.7f, z, 1, 0);
+        if (z < 34) add_lamp(w, -7.7f, z, 1, 0);
+    }
+}
+
 const RegionDef AIRPORT_DEF = {
+    .parked = AIRPORT_PARKED, .nparked = NELEM(AIRPORT_PARKED),
     .build = build_airport,
+    .lamps = airport_lamps,
     .roads = {NULL, 0, AP_STREETS, NELEM(AP_STREETS), AP_AREAS, NELEM(AP_AREAS), NULL, 0, 0},
     .traffic = {3, 3, {-60, 0, 108}, {0, 42, 77}, {4, 7, 4}, {7, 6, 3}, 1u << 2, 1, {{4, 7}}, 1},
     .grade = airport_grade,

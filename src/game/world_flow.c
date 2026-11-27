@@ -22,22 +22,6 @@ void set_road_rects(V3 p) {
     int n = road_rects(rr, 32, &nh, p.x, p.z);
     post_set_roads((const float (*)[4])rr, n, nh);
 }
-// The cars parked about the world (each region's record lists its own).
-static void park_cars(World *w) {
-    w->ncars = 1;
-    for (int k = 0; k < NREGIONS; k++) {
-        const Region *R = region_get(REGION_ORDER[k]);
-        const RegionInfo *info = &REGION_INFO[R->map];
-        for (int i = 0; i < info->nparked && w->ncars < MAX_CARS; i++) {
-            const ParkedCar *P = &info->parked[i];
-            float x = P->x + R->ox, z = P->z + R->oz;
-            V3 paint = P->paint == PARK_TAXI ? TAXI : P->paint == PARK_FACTORY ? vehicle_def(P->type)->paint : PALETTE[P->paint];
-            Car *c = &w->cars[w->ncars++];
-            car_build_vehicle(c, P->type, v3(x, terrain_height(x, z) + vehicle_def(P->type)->spawnH, z), P->yaw, paint);
-            c->ctl = (Controls){0, 0.6f, 0, 1};
-        }
-    }
-}
 // Build the world (once), and put the player at the start.
 void load_world(World *w, int *nextSlot) {
     destruction_reset();
@@ -53,7 +37,7 @@ void load_world(World *w, int *nextSlot) {
     for (int i = 0; i < MAX_SPRAY; i++) spray[i].life = 0;
     fx_clear();
     spawn_player(w);
-    park_cars(w);
+    world_park_cars(w);
     set_road_rects(w->cars[0].pos);
     for (int i = 0; i < w->nduck; i++) w->duck[i].found = player.duckFound[i];   // ducks stay found for the session
     if (!ducksOn && !hooks.prof) w->nduck = 0;               // no duck hunt unless it was ticked on the menu

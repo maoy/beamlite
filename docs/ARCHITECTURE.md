@@ -40,17 +40,19 @@ keeps; `player` (`game/state.h`) is what the player is doing; lighting and weath
 | the aircraft | `sim/airliner.c`, `sim/heli.c`, drawn by `gfx/aircraft_draw.c` |
 | the coastline | `sim/coast.h` (used by the terrain and the water shader) |
 | ground height | `sim/terrain.c` |
-| street lamps and signals | `gfx/props.c` |
+| street lamps and signals | placed by `maps/poles.c`, drawn by `gfx/props.c` |
+| teleport spots and parked cars | `maps/spawn.c`, each region's `RegionDef` |
 | how vehicles look | `gfx/car_draw.c`, `gfx/car_parts.c`, `gfx/materials.c` |
 | shaders | `gfx/shaders/` (passes and uniforms: `gfx/post.c`) |
 
 ## Adding a region
 
-1. `maps/<name>.c`: its builder, roads, traffic grid and a `RegionDef` (`maps/region_def.h`).
+1. `maps/<name>.c`: its builder, roads, traffic grid, lamps, parked cars and a `RegionDef`
+   (`maps/region_def.h`).
 2. `maps/regions.c`: add it to `REGIONS`, the enums (`sim/world.h`) and `REGION_ORDER`.
-3. `regions/region_info.c`: its menu text and picture, place names (`ui/places.c`), parked cars,
-   scenery functions and finely meshed ground.
-4. `game/destinations.c`: its teleport spots.
+3. `regions/region_info.c`: its menu text and picture, place names (`ui/places.c`), scenery
+   functions and finely meshed ground.
+4. `maps/spawn.c`: its teleport spots. `tests/test_world.c` then checks every one.
 
 A few things are still particular to one region and live in its own files, or are named where they
 are used: New York's billboards and Broadway reflections, the terrain far from the regions, and the
@@ -58,7 +60,8 @@ airport's coastline shapes in `sim/coast.h`. The title menu lays out one card pe
 
 ## Checking a change
 
-`make test` for the headless tests and `make test-render` for the lighting passes (it opens a hidden
+`make test` for the headless tests (limits are in `tests/test_*.c`; `tests/check.h`), `make test-controls`
+for the keys, and `make test-render` for the lighting passes (it opens a hidden
 window; `./build/test_render <folder>` keeps its pictures, with the differences marked). For changes that should not alter behaviour, run
 `tools/check.sh save` first and `tools/check.sh` after: it compares test output, the printed results
 of 23 scripted runs, and their screenshots. It opens game windows for several minutes. Three of the

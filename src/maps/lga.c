@@ -2,6 +2,7 @@
 #include "maps/roads.h"
 #include "maps/build.h"
 #include "maps/region_def.h"
+#include "maps/poles.h"
 #include "maps/blocks.h"
 
 // LaGuardia: the access roads up from the parkway, the frontage road along the terminals (and on to the
@@ -48,8 +49,26 @@ static float lga_grade(float lx, float lz) {
 }
 static int lga_built_up(float x, float z) { (void)x; return z > -30.0f; }
 
+// cabs and a Port Authority police SUV
+static const ParkedCar LGA_PARKED[] = {{VEH_HATCH, -60, 171.5f, 0, PARK_TAXI}, {VEH_HATCH, -48, 171.5f, 0, PARK_TAXI}, {VEH_POLICE, 120, 171.5f, 0, PARK_FACTORY}};
+
+// Lamps along the frontage road, the access roads, and the streets of Queens.
+static void lga_lamps(World *w) {
+    for (float x = -455; x < 490; x += 20) add_lamp(w, x, LG_FRONT_Z0 - 0.7f, 0, 1);
+    for (float z = 20; z < LG_FRONT_Z0 - 4; z += 22) {
+        add_lamp(w, -214.7f, z, 1, 0);
+        add_lamp(w, 494.7f, z + 11, -1, 0);
+    }
+    for (float x = -400; x < 420; x += 26) {
+        add_lamp(w, x, -61.3f, 0, 1);
+        add_lamp(w, x + 13, -50.7f, 0, -1);
+    }
+}
+
 const RegionDef LGA_DEF = {
+    .parked = LGA_PARKED, .nparked = NELEM(LGA_PARKED),
     .build = build_lga,
+    .lamps = lga_lamps,
     .roads = {NULL, 0, LG_STREETS, NELEM(LG_STREETS), LG_AREAS, NELEM(LG_AREAS), NULL, 0, 0},
     .traffic = {2, 2, {-207, 487}, {0, 162}, {7, 7}, {7, 6}, 0, 0, {{0}}, 1},
     .grade = lga_grade,

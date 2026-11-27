@@ -2,6 +2,7 @@
 #include "maps/roads.h"
 #include "maps/build.h"
 #include "maps/region_def.h"
+#include "maps/poles.h"
 #include "maps/blocks.h"
 
 static const Rect TOWN_ROADS[] = {
@@ -64,8 +65,34 @@ static void build_town(World *w) {
     for (float z = -80; z > -250; z -= 12) { try_tree(w, 12, z, frange(6, 10), TREE_CONIFER, 2.0f); try_tree(w, -12, z - 6, frange(6, 10), TREE_CONIFER, 2.0f); }
 }
 
+// by the side streets
+static const ParkedCar TOWN_PARKED[] = {{VEH_HATCH, -5.8f, 26, 1.57079632679f, 1}, {VEH_PICKUP, 5.8f, 30, -1.57079632679f, 2}};
+
+static void town_lamps(World *w) {
+    for (int side = -1; side <= 1; side += 2) {
+        for (float x = 16.5f; x < 110; x += 18) {                       // avenue, both kerbs
+            if (fabsf(x - 40) < 7 || fabsf(x - 80) < 7) continue;
+            add_lamp(w, side * x, 43.4f, 0, 1);
+            add_lamp(w, side * (x + 9), 52.6f, 0, -1);
+        }
+        for (float x = 16.5f; x < 78; x += 18)                          // upper avenue
+            if (fabsf(x - 40) > 7) add_lamp(w, side * x, 93.4f, 0, 1);
+        for (float z = 18; z < 132; z += 20) {                          // side streets
+            if (fabsf(z - 48) < 7 || fabsf(z - 97) < 6) continue;
+            add_lamp(w, side * 35.4f, z, side * 1.0f, 0);
+            if (z < 92) add_lamp(w, side * 75.4f, z + 10, side * 1.0f, 0);
+        }
+        for (float x = 20; x < 120; x += 30)                            // highway through the start area
+            add_lamp(w, side * x, 8.0f, 0, -1);
+    }
+    for (float x = 36; x < 76; x += 18)                                 // warehouse service road
+        add_lamp(w, x, -13.6f, 0, 1);
+}
+
 const RegionDef TOWN_DEF = {
+    .parked = TOWN_PARKED, .nparked = NELEM(TOWN_PARKED),
     .build = build_town,
+    .lamps = town_lamps,
     .roads = {TOWN_ROADS, NELEM(TOWN_ROADS), DEF_STREETS, NELEM(DEF_STREETS), NULL, 0, KEEP_CLEAR, NELEM(KEEP_CLEAR), 0},
     .traffic = {3, 3, {-40, 0, 40}, {0, 48, 97}, {4, 7, 4}, {7, 4, 3}, 0, 0, {{0}}, 0},
     .scenery_limit = 290.0f,

@@ -205,15 +205,3 @@ void build_markings_lga(MeshB *m) {
             for (float x = parks[p][0] + 0.3f; x < parks[p][1]; x += 2.6f) paint_c(m, x, x + 0.12f, z0, z0 + 5.0f, white);
 }
 
-// Lamps along the frontage road, the access roads, and the streets of Queens.
-void place_lamps_lga(MeshB *m, const World *w) {
-    for (float x = -455; x < 490; x += 20) if (lamp_spot_ok(w, x, LG_FRONT_Z0 - 0.7f)) street_lamp(m, x, LG_FRONT_Z0 - 0.7f, 0, 1);
-    for (float z = 20; z < LG_FRONT_Z0 - 4; z += 22) {
-        if (lamp_spot_ok(w, -214.7f, z)) street_lamp(m, -214.7f, z, 1, 0);
-        if (lamp_spot_ok(w, 494.7f, z + 11)) street_lamp(m, 494.7f, z + 11, -1, 0);
-    }
-    for (float x = -400; x < 420; x += 26) {
-        if (lamp_spot_ok(w, x, -61.3f)) street_lamp(m, x, -61.3f, 0, 1);
-        if (lamp_spot_ok(w, x + 13, -50.7f)) street_lamp(m, x + 13, -50.7f, 0, -1);
-    }
-}

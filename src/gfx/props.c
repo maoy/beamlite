@@ -5,25 +5,15 @@
 #include "gfx/mesh.h"
 #include "gfx/buildings.h"
 #include "gfx/glow.h"
-#include "gfx/scene_lga.h"
 #include "gfx/city.h"
-#include "regions/region_info.h"
 
 Pole poles[MAX_POLES];
-int nPoles, poleCollect, sigPole[MAX_SIGNALS];
+int nPoles, sigPole[MAX_SIGNALS];
 static World *poleWorld;
 int signal_down(int i) {                 // has this traffic signal been knocked over?
     if (i >= MAX_SIGNALS || sigPole[i] < 0 || !poleWorld) return 0;
     const Pole *P = &poles[sigPole[i]];
     return P->tree >= 0 && poleWorld->tree[P->tree].broken;
-}
-// A street lamp at (x, z) with its arm reaching toward (dx, dz).
-void street_lamp(MeshB *m, float x, float z, float dx, float dz) {
-    (void)m;
-    if (!poleCollect || nPoles >= MAX_POLES) return;
-    x += rgX; z += rgZ;                              // poles live in the world
-    Pole *P = &poles[nPoles++];
-    *P = (Pole){x, z, dx, dz, world_add_tree(poleWorld, x, z, 6.6f, TREE_POLE), 0, {0, 0}, {0, 0}, {0, 0}, -1, 0, {0}};
 }
 void pole_mesh(MeshB *m, float x, float z, float dx, float dz) {
     float g = lth(x, z);
@@ -36,51 +26,6 @@ void pole_mesh(MeshB *m, float x, float z, float dx, float dz) {
     V3 l2 = v3(hx + 0.28f, g + 6.29f, hz + 0.14f), l3 = v3(hx - 0.28f, g + 6.29f, hz + 0.14f);
     mb_quad(&GLOW, l0, l1, l2, l3, LAMP, v3(0, 1e4f, 0)); 
     ground_pool(v3(hx, 0, hz), 8.0f, scale_col(LAMP, 0.36f));
-}
-
-int lamp_spot_ok(const World *w, float x, float z) {     // (x, z in the region being dressed)
-    float g = lth(x, z);
-    x += rgX; z += rgZ;
-    return road_at(x, z) == 0 && !world_point_solid(w, v3(x, g + 1.0f, z)) &&
-           !world_point_solid(w, v3(x + 0.6f, g + 1.0f, z)) && !world_point_solid(w, v3(x - 0.6f, g + 1.0f, z)) &&
-           !world_point_solid(w, v3(x, g + 1.0f, z + 0.6f)) && !world_point_solid(w, v3(x, g + 1.0f, z - 0.6f));
-}
-
-void place_street_lamps(MeshB *m, const World *w) {
-    for (int side = -1; side <= 1; side += 2) {
-        for (float x = 16.5f; x < 110; x += 18) {                       // avenue, both kerbs
-            if (fabsf(x - 40) < 7 || fabsf(x - 80) < 7) continue;
-            if (lamp_spot_ok(w, side * x, 43.4f)) street_lamp(m, side * x, 43.4f, 0, 1);
-            if (lamp_spot_ok(w, side * (x + 9), 52.6f)) street_lamp(m, side * (x + 9), 52.6f, 0, -1);
-        }
-        for (float x = 16.5f; x < 78; x += 18)                          // upper avenue
-            if (fabsf(x - 40) > 7 && lamp_spot_ok(w, side * x, 93.4f)) street_lamp(m, side * x, 93.4f, 0, 1);
-        for (float z = 18; z < 132; z += 20) {                          // side streets
-            if (fabsf(z - 48) < 7 || fabsf(z - 97) < 6) continue;
-            if (lamp_spot_ok(w, side * 35.4f, z)) street_lamp(m, side * 35.4f, z, side * 1.0f, 0);
-            if (z < 92 && lamp_spot_ok(w, side * 75.4f, z + 10)) street_lamp(m, side * 75.4f, z + 10, side * 1.0f, 0);
-        }
-        for (float x = 20; x < 120; x += 30)                            // highway through the start area
-            if (lamp_spot_ok(w, side * x, 8.0f)) street_lamp(m, side * x, 8.0f, 0, -1);
-    }
-    for (float x = 36; x < 76; x += 18)                                 // warehouse service road
-        if (lamp_spot_ok(w, x, -13.6f)) street_lamp(m, x, -13.6f, 0, 1);
-}
-
-// Lamps along every avenue and cross-street kerb.
-void place_lamps_newyork(MeshB *m, const World *w) {
-    for (int i = 0; i < NY_NAV; i++) {
-        float x0 = NY_AV[i][0] - NY_AV[i][1], x1 = NY_AV[i][0] + NY_AV[i][1];
-        for (float z = 16; z < NY_GRID_Z - 4; z += 24) {
-            if (lamp_spot_ok(w, x0 - 0.7f, z)) street_lamp(m, x0 - 0.7f, z, 1, 0);
-            if (lamp_spot_ok(w, x1 + 0.7f, z + 12)) street_lamp(m, x1 + 0.7f, z + 12, -1, 0);
-        }
-    }
-    for (int j = 0; j < NY_NST; j++)
-        for (float x = -NY_GRID_X + 4; x < NY_GRID_X - 4; x += 26) {
-            if (lamp_spot_ok(w, x, NY_ST[j][0] - 0.7f)) street_lamp(m, x, NY_ST[j][0] - 0.7f, 0, 1);
-            if (lamp_spot_ok(w, x + 13, NY_ST[j][1] + 0.7f)) street_lamp(m, x + 13, NY_ST[j][1] + 0.7f, 0, -1);
-        }
 }
 
 // A traffic signal: pole, mast arm and housing, drawn relative to `o` (zero for its place in the world).
@@ -97,33 +42,18 @@ void signal_mesh(MeshB *m, int i, V3 o) {
     V3 c0 = vsub(vsub(head, vscale(side, 0.2f)), vscale(face, 0.14f)), c1 = vadd(vadd(head, vscale(side, 0.2f)), vscale(face, 0.14f));
     box_shell(m, v3(fminf(c0.x, c1.x), head.y - 0.55f, fminf(c0.z, c1.z)), v3(fmaxf(c0.x, c1.x), head.y + 0.55f, fmaxf(c0.z, c1.z)), housing, housing);
 }
-void place_lamps_airport(MeshB *m, const World *w) {
-    for (float x = -60; x < 104; x += 18) {                // forecourt lamps
-        if (lamp_spot_ok(w, x, 35.3f)) street_lamp(m, x, 35.3f, 0, 1);
-    }
-    for (float z = 12; z < 76; z += 20) {
-        if (lamp_spot_ok(w, -64.7f, z)) street_lamp(m, -64.7f, z, 1, 0);
-        if (lamp_spot_ok(w, -7.7f, z) && z < 34) street_lamp(m, -7.7f, z, 1, 0);
-    }
-}
-// Once per map load: decide where the lamps stand and make each one a solid pole.
+// Once per map load: make the lamps and signals solid, and keep what is needed to draw each.
 void place_poles(World *w) {
     for (int i = 0; i < nPoles; i++) if (poles[i].hasFallen) UnloadModel(poles[i].fallen);
-    nPoles = 0; poleCollect = 1; poleWorld = w;
-    for (int r = 0; r < NREGIONS; r++) {
-        region_frame(r);
-        REGION_INFO[region_get(r)->map].lamps(NULL, w);
-    }
-    region_frame(-1);
-    poleCollect = 0;
+    poleWorld = w;
+    world_add_street_poles(w);
     for (int i = 0; i < MAX_SIGNALS; i++) sigPole[i] = -1;
-    for (int i = 0; i < traffic_signal_count() && i < MAX_SIGNALS && nPoles < MAX_POLES; i++) {     // traffic signal posts
-        V3 head, face, pole; int st;
-        traffic_signal(i, &head, &face, &pole, &st);
-        sigPole[i] = nPoles;
-        poles[nPoles++] = (Pole){pole.x, pole.z, 0, 0, world_add_tree(w, pole.x, pole.z, 6.0f, TREE_POLE), 0, {0, 0}, {0, 0}, {0, 0}, i, 0, {0}};
+    nPoles = w->npole;
+    for (int i = 0; i < nPoles; i++) {
+        const PoleSpot *S = &w->pole[i];
+        poles[i] = (Pole){S->x, S->z, S->dx, S->dz, S->tree, 0, {0, 0}, {0, 0}, {0, 0}, S->signal, 0, {0}};
+        if (S->signal >= 0) sigPole[S->signal] = i;
     }
-    world_build_grid(w);
 }
 
 // A lamp that has been knocked over: the pole, arm and head as one piece, lying where it fell.

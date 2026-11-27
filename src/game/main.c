@@ -77,7 +77,7 @@ static void frame(Game *g) {
     prof_mark(6);
     EndDrawing();
     prof_mark(7);
-    hooks_frame_end();
+    hooks_frame_end(g);
 }
 
 static void shut_down(void) {

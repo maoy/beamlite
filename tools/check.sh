@@ -15,11 +15,16 @@ OUT=$(cd "$OUT" && pwd)
 
 make -j8 2>&1 | grep -E "error|warning:|undefined" && { echo "BUILD NOT CLEAN"; exit 1; }
 [ -x ./beamlite ] || { echo "BUILD FAILED"; exit 1; }
-make -s build/test_physics build/test_audio build/pngdiff 2>&1 | grep -E "error|warning:" && exit 1
-(cd build && ./test_physics > "$OUT/test_physics.txt" 2>&1 && ./test_audio > "$OUT/test_audio.txt" 2>&1) || { echo "TESTS CRASHED"; exit 1; }
+make -s build/test_physics build/test_world build/test_audio build/pngdiff 2>&1 | grep -E "error|warning:" && exit 1
+for t in test_world test_physics test_audio; do
+    (cd build && ./$t > "$OUT/$t.txt" 2>"$OUT/../$t.err") || { echo "$t FAILED"; grep FAIL "$OUT/$t.txt"; [ "$MODE" = save ] || exit 1; }
+done
 
 if [ "$MODE" != quick ]; then
-    if [ "$MODE" != save ]; then make -s test-render || { echo "RENDER TEST FAILED"; exit 1; }; fi
+    if [ "$MODE" != save ]; then
+        make -s test-render || { echo "RENDER TEST FAILED"; exit 1; }
+        make -s test-controls || { echo "CONTROLS TEST FAILED"; exit 1; }
+    fi
     # run <name> <frames> <shot frames> VAR=value...
     run() {
         local name=$1 frames=$2 shots=$3; shift 3

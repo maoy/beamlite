@@ -125,12 +125,18 @@ typedef struct {
     int found;
 } Duck;
 
+// A street post: a lamp (its arm reaching toward dx, dz) or a traffic signal. Its trunk is in tree[].
+#define MAX_POLES 1400
+#define MAX_SIGNALS 256
+typedef struct { float x, z, dx, dz; int tree, signal; } PoleSpot;     // signal: the traffic signal's index, -1 for a lamp
+
 typedef struct {
     Car cars[MAX_CARS]; int ncars;
     Box box[MAX_BOXES]; int nbox;
     Building bld[MAX_BLD]; int nbld;
     Tree tree[MAX_TREES]; int ntree;
     int treesDown;
+    PoleSpot pole[MAX_POLES]; int npole;     // world_add_street_poles fills these
     int bldDown;                // buildings knocked down
     BldEvent bev[MAX_BLD_EVENTS]; int nbev;   // breaches and collapses since the renderer last took them
     Plane planes[MAX_PLANES]; int nplanes;

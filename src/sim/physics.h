@@ -27,6 +27,7 @@ int road_rects(float (*out)[4], int max, int *nHighway, float x, float z);
 
 void world_init(World *w);              // the whole world
 int world_add_tree(World *w, float x, float z, float h, int kind);
+void world_add_street_poles(World *w);   // stand every region's lamps and the traffic signals in the world, solid
 void world_build_grid(World *w);        // call after adding obstacles by hand
 int world_point_solid(const World *w, V3 p);
 void world_substep(World *w, float h);

@@ -28,5 +28,5 @@ void hooks_plane_controls(Airframe *A);
 void hooks_walk(float *turn, float *walk);
 void hooks_camera(Game *g);
 void hooks_after_post(void);
-void hooks_frame_end(void);             // screenshots
+void hooks_frame_end(const Game *g);    // state lines and screenshots
 void hooks_report(Game *g);             // the printout at the end of a scripted run

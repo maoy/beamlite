@@ -1,0 +1,56 @@
+// Where vehicles are put (see spawn.h).
+#include "maps/spawn.h"
+#include "maps/region_def.h"
+#include "maps/regions.h"
+
+const V3 PALETTE[] = {{0.71f, 0.72f, 0.74f},   // bare stainless for the player
+                   {0.10f, 0.35f, 0.85f}, {0.95f, 0.75f, 0.10f}, {0.15f, 0.65f, 0.30f},
+                   {0.92f, 0.92f, 0.92f}, {0.55f, 0.20f, 0.75f}, {0.95f, 0.45f, 0.10f}, {0.20f, 0.20f, 0.22f}};
+const V3 TAXI = {0.96f, 0.74f, 0.08f};
+
+const Dest DESTS[NDESTS] = {
+    {"THE TOWN  -  PROVING GROUND", REG_TOWN, -20, 3.5f, 0},
+    {"THE TOWN  -  MAIN AVENUE", REG_TOWN, -100, 50, 0},
+    {"NEW YORK  -  TIMES SQUARE", REG_NEWYORK, -4, 15, 90},
+    {"NEW YORK  -  UPTOWN", REG_NEWYORK, -4, 196, 90},
+    {"THE AIRPORT  -  TERMINAL", REG_AIRPORT, -3.5f, 16, 90},
+    {"THE AIRPORT  -  RUNWAY 09/27", REG_AIRPORT, 300, 177, 0},
+    {"THE AIRPORT  -  CAUSEWAY", REG_AIRPORT, 900, 177, 0},
+    {"LAGUARDIA  -  TERMINAL B", REG_LGA, -100, 165, 0},
+    {"LAGUARDIA  -  RUNWAY 13/31", REG_LGA, -340, 485, 0},
+    {"LAGUARDIA  -  RUNWAY 4/22 PIER", REG_LGA, 615, 140, 90},
+    {"THE HIGHWAY  -  OUT IN THE COUNTRY", -1, 450, -3.5f, 180},
+};
+V3 dest_pos(int d) {
+    const Dest *D = &DESTS[d];
+    float ox = D->reg >= 0 ? region_get(D->reg)->ox : 0, oz = D->reg >= 0 ? region_get(D->reg)->oz : 0;
+    return v3(D->x + ox, 0, D->z + oz);
+}
+void world_place_car(Car *c, int type, int d, V3 paint) {
+    V3 p = dest_pos(d);
+    float hr = DESTS[d].hdg * 3.14159265f / 180.0f;
+    // On a slope, stand it clear of the highest ground under any part of it (it settles from there).
+    const VehicleDef *D = vehicle_def(type);
+    float g = terrain_height(p.x, p.z), nose = D->st[0].x, tail = D->st[D->nr - 1].x;
+    for (int i = 0; i <= 4; i++)
+        for (int side = -1; side <= 1; side++) {
+            float along = lerpf(tail, nose, i * 0.25f), across = side * D->beltHalf;
+            g = fmaxf(g, terrain_height(p.x + cosf(hr) * along - sinf(hr) * across, p.z + sinf(hr) * along + cosf(hr) * across));
+        }
+    car_build_vehicle(c, type, v3(p.x, g + D->spawnH, p.z), -hr, paint);
+}
+
+void world_park_cars(World *w) {
+    w->ncars = 1;
+    for (int k = 0; k < NREGIONS; k++) {
+        const Region *R = &REGIONS[REGION_ORDER[k]];
+        for (int i = 0; i < R->def->nparked && w->ncars < MAX_CARS; i++) {
+            const ParkedCar *P = &R->def->parked[i];
+            float x = P->x + R->ox, z = P->z + R->oz;
+            V3 paint = P->paint == PARK_TAXI ? TAXI : P->paint == PARK_FACTORY ? vehicle_def(P->type)->paint : PALETTE[P->paint];
+            Car *c = &w->cars[w->ncars++];
+            car_build_vehicle(c, P->type, v3(x, terrain_height(x, z) + vehicle_def(P->type)->spawnH, z), P->yaw, paint);
+            c->ctl = (Controls){0, 0.6f, 0, 1};
+        }
+    }
+}

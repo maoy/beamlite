@@ -41,9 +41,13 @@ $(RL)/src/libraylib.a:
 SIM_SRC := $(sort $(wildcard src/sim/*.c src/maps/*.c))
 AUDIO_SRC := $(sort $(wildcard src/audio/*.c))
 
-$(BUILD)/test_physics: tests/test_physics.c $(SIM_SRC) $(shell find src -name '*.h')
+$(BUILD)/test_physics: tests/test_physics.c tests/check.h $(SIM_SRC) $(shell find src -name '*.h')
 	@mkdir -p $(BUILD)
 	$(CC) -O2 -flto -std=c11 -Isrc tests/test_physics.c $(SIM_SRC) -lm -lpthread -o $@
+
+$(BUILD)/test_world: tests/test_world.c tests/check.h $(SIM_SRC) $(shell find src -name '*.h')
+	@mkdir -p $(BUILD)
+	$(CC) -O2 -flto -std=c11 -Isrc tests/test_world.c $(SIM_SRC) -lm -lpthread -o $@
 
 $(BUILD)/test_audio: tests/test_audio.c $(AUDIO_SRC) $(shell find src -name '*.h')
 	@mkdir -p $(BUILD)
@@ -62,8 +66,13 @@ test-render: $(BUILD)/test_render
 	@command -v caffeinate >/dev/null && caffeinate -u -t 1; ./$(BUILD)/test_render
 
 .PHONY: test-render
-test: $(BUILD)/test_physics $(BUILD)/test_audio
-	cd $(BUILD) && ./test_physics && ./test_audio
+
+# keys pressed in the real game, and what they did: also needs a display
+test-controls: beamlite
+	./tests/test_controls.sh
+.PHONY: test-controls
+test: $(BUILD)/test_physics $(BUILD)/test_world $(BUILD)/test_audio
+	cd $(BUILD) && ./test_world && ./test_physics && ./test_audio
 
 clean:
-	rm -rf $(BUILD)/src $(BUILD)/test_physics $(BUILD)/test_audio $(BUILD)/test_render $(BUILD)/pngdiff beamlite
+	rm -rf $(BUILD)/src $(BUILD)/test_physics $(BUILD)/test_world $(BUILD)/test_audio $(BUILD)/test_render $(BUILD)/pngdiff beamlite

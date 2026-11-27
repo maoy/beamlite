@@ -1,0 +1,25 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # BeamLite builds on macOS only. The headless tests need nothing beyond the command line tools;
+    # the game build fetches raylib. The tests that need a display (make test-render, test-controls)
+    # are left to run by hand.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Headless tests
+        run: make test
+      - name: Build the game, without warnings
+        run: |
+          set -o pipefail
+          ./build.sh 2>&1 | tee build.log
+          ! grep -E '^src/.*warning:' build.log

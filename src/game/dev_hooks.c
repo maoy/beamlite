@@ -1,4 +1,5 @@
 // The BEAMLITE_* environment switches: scripted runs for profiling, screenshots and checks.
+#include "ui/picker.h"
 #include "game/dev_hooks.h"
 #include "core/clock.h"
 #include "core/util.h"
@@ -179,9 +180,26 @@ void hooks_after_post(void) {
 #endif
 }
 
+// BEAMLITE_STATE=<frame>,...: one line of the game's state after each of those frames (tests/test_controls.sh).
+static void print_state(const Game *g) {
+    const char *q = getenv("BEAMLITE_STATE");
+    int fr = prof_frames[0] + prof_frames[1];
+    while (q && *q && atoi(q) != fr) { q = strchr(q, ','); if (q) q++; }
+    if (!q || !*q) return;
+    const Car *c = &g->world.cars[0];
+    const Airframe *A = player.flying && g->ap ? g->ap : NULL;
+    V3 at = A ? A->pos : player.onFoot ? player.walker.p : c->pos;
+    printf("state frame=%d flying=%d foot=%d vehicle=%d x=%.1f z=%.1f hdg=%.0f kmh=%.0f paused=%d slow=%d cam=%d beam=%d help=%d fancy=%d "
+           "weather=%d light=%d traffic=%d cars=%d teleport=%d picker=%d muted=%d siren=%d throttle=%.2f flaps=%.2f\n",
+           fr, player.flying, player.onFoot, c->type, at.x, at.z, atan2f(c->fwd.z, c->fwd.x) * 180.0f / PI, vlen(c->vel) * 3.6f, g->paused, g->slowmo, g->camMode, g->beamView, g->help, g->fancy,
+           weather, envIdx, player.trafficOn, g->world.ncars, teleOpen, pickerOpen, soundOff, c->siren, A ? A->thr : 0.0f, A ? A->flaps : 0.0f);
+}
+
 // BEAMLITE_SHOT=path.png, BEAMLITE_SHOT_FRAMES=120,300 (default 120): one file per frame, numbered
-void hooks_frame_end(void) {
-    if (!hooks.prof || !getenv("BEAMLITE_SHOT")) return;
+void hooks_frame_end(const Game *g) {
+    if (!hooks.prof) return;
+    print_state(g);
+    if (!getenv("BEAMLITE_SHOT")) return;
     const char *fl = getenv("BEAMLITE_SHOT_FRAMES"), *q = fl ? fl : "120";
     int fr = prof_frames[0] + prof_frames[1];
     while (*q) {
