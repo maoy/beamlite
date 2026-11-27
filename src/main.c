@@ -2793,8 +2793,27 @@ static void draw_walker(void) {
     }
     pbox(P(0, 1.18f, 0), vscale(F, 0.12f), vscale(U, 0.27f), vscale(R, 0.21f), shirt, MAT_MATTE);   // torso
     pbox(P(0, 1.50f, 0), vscale(F, 0.05f), vscale(U, 0.04f), vscale(R, 0.05f), skin, MAT_SATIN);    // neck
-    pbox(P(0.01f, 1.64f, 0), vscale(F, 0.105f), vscale(U, 0.115f), vscale(R, 0.095f), skin, MAT_SATIN);   // head
-    pbox(P(-0.01f, 1.745f, 0), vscale(F, 0.11f), vscale(U, 0.035f), vscale(R, 0.10f), hair, MAT_MATTE);
+    // Head: a rounded drum with bevelled top and bottom, a short crop of hair, and a face.
+    const float hr = 0.112f;
+    pcyl(P(0, 1.535f, 0), P(0, 1.56f, 0), hr * 0.80f, hr, 16, skin, MAT_SATIN, 1);
+    pcyl(P(0, 1.56f, 0), P(0, 1.715f, 0), hr, hr, 16, skin, MAT_SATIN, 0);
+    pcyl(P(0, 1.715f, 0), P(0, 1.745f, 0), hr, hr * 0.80f, 16, skin, MAT_SATIN, 2);
+    pcyl(P(-0.012f, 1.705f, 0), P(-0.012f, 1.735f, 0), hr + 0.006f, hr + 0.006f, 16, hair, MAT_MATTE, 0);   // hair, short at the front
+    pcyl(P(-0.012f, 1.735f, 0), P(-0.012f, 1.762f, 0), hr + 0.006f, hr * 0.78f, 16, hair, MAT_MATTE, 2);
+    const Color ink = {24, 20, 18, 255};
+    for (int sd = -1; sd <= 1; sd += 2) {               // eyes
+        float x = sd * 0.038f, d = sqrtf(hr * hr - x * x) + 0.003f;
+        pbox(P(d, 1.668f, x), vscale(F, 0.004f), vscale(U, 0.017f), vscale(R, 0.009f), ink, MAT_SATIN);
+    }
+    for (int k = 0; k < 6; k++) {                       // a smile: an arc of short strokes
+        float t0 = -1.0f + k / 3.0f, t1 = t0 + 1.0f / 3.0f;
+        float x0 = 0.048f * t0, x1 = 0.048f * t1, y0 = 1.606f + 0.016f * t0 * t0, y1 = 1.606f + 0.016f * t1 * t1;
+        float d = sqrtf(hr * hr - 0.25f * (x0 + x1) * (x0 + x1)) + 0.003f;
+        V3 a = P(d, y0, x0), b = P(d, y1, x1), dir = vsub(b, a);
+        float len = vlen(dir);
+        V3 along = vscale(dir, 1.0f / len), across = vnorm(vcross(F, along));
+        pbox(vscale(vadd(a, b), 0.5f), vscale(F, 0.004f), vscale(across, 0.0055f), vscale(along, 0.5f * len + 0.003f), ink, MAT_SATIN);
+    }
     #undef P
 }
 
