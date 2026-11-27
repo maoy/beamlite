@@ -1,0 +1,10 @@
+// Draws a vehicle: body, glass, cabin and the police light bar.
+#pragma once
+#include "app.h"
+
+Color brighten(Color c, float s);
+void draw_lightbar(const Car *c, const LightStrip *L, Color col);
+void draw_gauges(const Car *c);
+void police_lens(const Car *c, int side, Color col, int mat);
+int police_flash(const Car *c, int side);
+void draw_car(const Car *c, int beamView, V3 eye, int interior);
