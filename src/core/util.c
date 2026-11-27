@@ -3,8 +3,6 @@
 
 Vector3 RV(V3 a) { return (Vector3){a.x, a.y, a.z}; }
 
-float lerpf(float a, float b, float t) { return a + (b - a) * t; }
-float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
 
 float frand(void) { return (float)GetRandomValue(0, 10000) / 10000.0f; }
 

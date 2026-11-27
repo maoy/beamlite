@@ -1,6 +1,6 @@
 // BeamLite — traffic: signalised junctions and AI drivers. See traffic.h.
 
-#include "traffic.h"
+#include "sim/traffic.h"
 #include <string.h>
 
 // ---------------------------------------------------------------- the grid --

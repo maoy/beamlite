@@ -4,10 +4,10 @@
 #include "raylib.h"
 #include "rlgl.h"
 #include "raymath.h"
-#include "physics.h"
-#include "render.h"
-#include "traffic.h"
-#include "audio.h"
+#include "sim/physics.h"
+#include "gfx/render.h"
+#include "sim/traffic.h"
+#include "audio/audio.h"
 #include <stdio.h>
 #include <math.h>
 #include <string.h>

@@ -1,7 +1,7 @@
 # BeamLite. `make` builds ./beamlite, `make test` runs the headless checks. See tools/check.sh for the
 # before/after comparison used when changing code that should not change behaviour.
 CC      ?= cc
-CFLAGS  ?= -O3 -std=c11 -Wall -DGL_SILENCE_DEPRECATION
+CFLAGS  ?= -O3 -flto -std=c11 -Wall -DGL_SILENCE_DEPRECATION
 BUILD   := build
 RL      := third_party/raylib
 
@@ -15,7 +15,7 @@ RL_LIBS   := $(RL)/src/libraylib.a -framework Cocoa -framework IOKit -framework 
 RL_DEP    := $(RL)/src/libraylib.a
 endif
 
-SRC := $(sort $(wildcard src/*.c src/*/*.c))
+SRC := $(sort $(shell find src -name '*.c'))
 OBJ := $(SRC:%.c=$(BUILD)/%.o)
 
 .PHONY: all test clean
@@ -39,19 +39,13 @@ $(RL)/src/libraylib.a:
 
 # ---- headless tests: the simulation and the synthesiser, no window or raylib needed
 SIM_SRC := $(sort $(wildcard src/sim/*.c src/maps/*.c))
-ifeq ($(SIM_SRC),)
-SIM_SRC := src/physics.c src/traffic.c
-endif
 AUDIO_SRC := $(sort $(wildcard src/audio/*.c))
-ifeq ($(AUDIO_SRC),)
-AUDIO_SRC := src/audio.c
-endif
 
-$(BUILD)/test_physics: tests/test_physics.c $(SIM_SRC) $(wildcard src/*.h src/*/*.h)
+$(BUILD)/test_physics: tests/test_physics.c $(SIM_SRC) $(shell find src -name '*.h')
 	@mkdir -p $(BUILD)
-	$(CC) -O2 -std=c11 -Isrc tests/test_physics.c $(SIM_SRC) -lm -lpthread -o $@
+	$(CC) -O2 -flto -std=c11 -Isrc tests/test_physics.c $(SIM_SRC) -lm -lpthread -o $@
 
-$(BUILD)/test_audio: tests/test_audio.c $(AUDIO_SRC) $(wildcard src/*.h src/*/*.h)
+$(BUILD)/test_audio: tests/test_audio.c $(AUDIO_SRC) $(shell find src -name '*.h')
 	@mkdir -p $(BUILD)
 	$(CC) -O2 -std=c11 -Isrc -DAUDIO_HEADLESS tests/test_audio.c $(AUDIO_SRC) -lm -o $@
 

@@ -1,6 +1,6 @@
 // Headless physics checks + wireframe snapshots (PPM) — not part of the game build.
-#include "../src/physics.h"
-#include "../src/traffic.h"
+#include "../src/sim/physics.h"
+#include "../src/sim/traffic.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>

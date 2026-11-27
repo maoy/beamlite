@@ -3,7 +3,7 @@
 // Continuous voices follow targets the game sets each frame (smoothed here, 64 samples at a time, so
 // nothing zips or clicks). One-shots come in through a small lock-free queue and play on a pool of
 // voices. Nothing here allocates, locks or touches the game's data, so it is safe on the audio thread.
-#include "audio.h"
+#include "audio/audio.h"
 #include <math.h>
 #include <string.h>
 #ifndef AUDIO_HEADLESS

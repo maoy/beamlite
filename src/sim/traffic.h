@@ -10,7 +10,7 @@
 #ifndef BEAMLITE_TRAFFIC_H
 #define BEAMLITE_TRAFFIC_H
 
-#include "physics.h"
+#include "sim/physics.h"
 
 enum { LIGHT_RED, LIGHT_YELLOW, LIGHT_GREEN };
 
