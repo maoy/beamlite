@@ -9,7 +9,7 @@
 #define FAR_PLANE 9000.0
 
 enum { U_DEPTH, U_INVVP, U_VP, U_CAM, U_SUNDIR, U_SUNCOL, U_ZEN, U_HOR, U_HORAWAY, U_FOG, U_FOGD, U_FOGF, U_TIME, U_COUNT };
-static const char *SKY_UNIFORMS[U_COUNT] = {"depthTex", "invVP", "VP", "camPos", "sunDir", "sunCol", "zenith", "horizon", "horizonAway",
+static const char *SKY_UNIFORMS[U_COUNT] = {"depthTex", "invRel", "VP", "camPos", "sunDir", "sunCol", "zenith", "horizon", "horizonAway",
                                             "fogCol", "fogDensity", "fogFalloff", "time"};
 
 static Shader shBillboard;
@@ -31,7 +31,7 @@ static Matrix lightVP;
 static int shadowReady, shadowDrawn, aoEnabled = 1, shadowsEnabled = 1;
 static Vector3 shadowAmb, shadowSun;
 static int curW, curH;
-static Matrix invVP, VP;
+static Matrix invRel, VP;     // invRel: clip space back to camera-relative world space
 static Vector3 camPos;
 static float roadRects[32 * 4];
 static float bwParams[4], bwZ[2];
@@ -181,7 +181,8 @@ void post_begin_scene(void) {
 void post_capture_camera(Camera3D cam) {
     Matrix view = rlGetMatrixModelview(), proj = rlGetMatrixProjection();
     VP = MatrixMultiply(view, proj);
-    invVP = MatrixInvert(VP);
+    view.m12 = view.m13 = view.m14 = 0;             // the same view with the camera at the origin
+    invRel = MatrixInvert(MatrixMultiply(view, proj));
     camPos = cam.position;
 }
 
@@ -221,7 +222,7 @@ static void blit(RenderTexture2D dst, Shader sh, Texture2D src) {
 // Sky/fog/camera uniforms shared by the atmosphere and reflection shaders (call inside shader mode).
 static void set_sky_uniforms(Shader sh, const int *loc, const Env *e, float time) {
     if (loc[U_DEPTH] >= 0) SetShaderValueTexture(sh, loc[U_DEPTH], scene.depth);
-    SetShaderValueMatrix(sh, loc[U_INVVP], invVP);
+    SetShaderValueMatrix(sh, loc[U_INVVP], invRel);
     SetShaderValueMatrix(sh, loc[U_VP], VP);
     SetShaderValue(sh, loc[U_CAM], &camPos, SHADER_UNIFORM_VEC3);
     Vector3 sd = Vector3Normalize(e->sunDir);

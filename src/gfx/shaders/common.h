@@ -6,7 +6,7 @@
 // Shared by the atmosphere and reflection passes.
 #define SKY_GLSL \
     "uniform sampler2D depthTex;\n" \
-    "uniform mat4 invVP, VP;\n" \
+    "uniform mat4 invRel, VP;\n" \
     "uniform vec3 camPos, sunDir, sunCol, zenith, horizon, horizonAway, fogCol;\n" \
     "uniform float fogDensity, fogFalloff, time;\n" \
     "float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n" \
@@ -31,4 +31,17 @@
     "    c = mix(c, cc, cl * 0.9);\n" \
     "  } else c = mix(hz, fogCol, clamp(-r.y * 5.0, 0.0, 1.0));\n" \
     "  return c; }\n" \
-    "vec3 worldAt(vec2 uv, float d) { vec4 w = invVP * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return w.xyz / w.w; }\n"
+    /* Positions are rebuilt from depth relative to the camera: the world is kilometres wide, and */ \
+    /* unprojecting straight to world coordinates loses centimetres of precision far from the origin. */ \
+    "vec3 relAt(vec2 uv, float d) { vec4 w = invRel * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return w.xyz / w.w; }\n" \
+    "vec3 worldAt(vec2 uv, float d) { return camPos + relAt(uv, d); }\n" \
+    /* The surface normal at a pixel (p = relAt there), facing the camera. On each axis the neighbour */ \
+    /* nearer in space is used, so an edge against something farther off doesn't skew it. */ \
+    "vec3 normalAt(vec2 uv, vec3 p) {\n" \
+    "  vec2 t = 1.0 / vec2(textureSize(depthTex, 0));\n" \
+    "  vec3 l = relAt(uv - vec2(t.x, 0.0), texture(depthTex, uv - vec2(t.x, 0.0)).r), r = relAt(uv + vec2(t.x, 0.0), texture(depthTex, uv + vec2(t.x, 0.0)).r);\n" \
+    "  vec3 b = relAt(uv - vec2(0.0, t.y), texture(depthTex, uv - vec2(0.0, t.y)).r), a = relAt(uv + vec2(0.0, t.y), texture(depthTex, uv + vec2(0.0, t.y)).r);\n" \
+    "  vec3 dx = dot(r - p, r - p) < dot(p - l, p - l) ? r - p : p - l;\n" \
+    "  vec3 dy = dot(a - p, a - p) < dot(p - b, p - b) ? a - p : p - b;\n" \
+    "  vec3 n = normalize(cross(dx, dy));\n" \
+    "  return dot(n, p) > 0.0 ? -n : n; }\n"

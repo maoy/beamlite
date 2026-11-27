@@ -15,8 +15,7 @@ const char *AO_FS = GLSL SKY_GLSL
     "  vec3 P = worldAt(uv, d);\n"
     "  float dist = length(P - camPos);\n"
     "  if (dist > 160.0) { finalColor = vec4(1.0); return; }\n"
-    "  vec3 N = normalize(cross(dFdx(P), dFdy(P)));\n"
-    "  if (dot(N, P - camPos) > 0.0) N = -N;\n"
+    "  vec3 N = normalAt(uv, relAt(uv, d));\n"
     "  vec3 T = normalize(abs(N.y) < 0.9 ? cross(N, vec3(0, 1, 0)) : cross(N, vec3(1, 0, 0))), B = cross(N, T);\n"
     "  float ang = 6.2831 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n"
     "  float ca = cos(ang), sa = sin(ang);\n"
@@ -57,8 +56,7 @@ const char *ATMOS_FS = GLSL SKY_GLSL
     "  if (shadowOn > 0.5 && !glow) {\n"
     // Sun shadows, deferred: the world's lighting is baked (ambient + sun) into its colours, so where the
     // shadow map says the sun is blocked, scale back to the ambient-only share.
-    "    vec3 Ng = normalize(cross(dFdx(w), dFdy(w)));\n"
-    "    if (dot(Ng, r) > 0.0) Ng = -Ng;\n"
+    "    vec3 Ng = normalAt(uv, relAt(uv, d));\n"
     "    float ndl = dot(Ng, sunDir);\n"
     "    if (ndl > 0.02) {\n"
     "      vec4 lp = lightVP * vec4(w + Ng * 0.09 + sunDir * 0.05, 1.0);\n"
@@ -110,7 +108,7 @@ const char *SSR_FS = GLSL SKY_GLSL
     "  vec2 uv = fragTexCoord;\n"
     "  float d = texture(depthTex, uv).r;\n"
     "  vec3 P = worldAt(uv, d);\n"
-    "  vec3 Ng = normalize(cross(dFdx(P), dFdy(P)));\n"
+    "  vec3 Ng = normalAt(uv, relAt(uv, d));\n"
     "  if (Ng.y < 0.0) Ng = -Ng;\n"
     "  if (wet <= 0.0 || d >= 0.999999 || Ng.y < 0.85 || texture(texture0, uv).a < 0.5) { finalColor = vec4(0.0); return; }\n"
     "  float surf = surface(P.xz);\n"
