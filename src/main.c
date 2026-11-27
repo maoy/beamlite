@@ -2753,6 +2753,23 @@ static void me_update(World *w, float dt, float turn, float walk, int run, int j
         audio_play(SND_CRASH, fminf(0.6f, vlen(c->vel) * 0.03f), q.x, q.y, q.z);
     }
 }
+// A soft shadow on the ground under the walker (it casts none into the sun's shadow map).
+static void draw_walker_shadow(void) {
+    float g = lth(me.p.x, me.p.z), lift = fmaxf(me.p.y - g, 0.0f), k = 1.0f / (1.0f + lift * 0.8f);
+    V3 F = me_fwd(), R = v3(-F.z, 0, F.x), c = v3(me.p.x, g + 0.03f, me.p.z);
+    float rf = me.down > 0 ? 0.95f : 0.32f, rr = me.down > 0 ? 0.35f : 0.30f;
+    if (me.down > 0) c = vadd(c, vscale(F, 0.7f));
+    unsigned char a = (unsigned char)(110 * k);
+    rlBegin(RL_TRIANGLES);
+    for (int i = 0; i < 16; i++) {
+        float a0 = 6.2831853f * i / 16, a1 = 6.2831853f * (i + 1) / 16;
+        V3 p0 = vadd(c, vadd(vscale(F, cosf(a0) * rf), vscale(R, sinf(a0) * rr))), p1 = vadd(c, vadd(vscale(F, cosf(a1) * rf), vscale(R, sinf(a1) * rr)));
+        p0.y = lth(p0.x, p0.z) + 0.03f; p1.y = lth(p1.x, p1.z) + 0.03f;
+        rlColor4ub(0, 0, 0, a); rlVertex3f(c.x, c.y, c.z);
+        rlColor4ub(0, 0, 0, 0); rlVertex3f(p1.x, p1.y, p1.z); rlVertex3f(p0.x, p0.y, p0.z);
+    }
+    rlEnd();
+}
 // The walker: legs and arms swinging as it goes, laid flat while knocked down.
 static void draw_walker(void) {
     V3 F = me_fwd(), U = v3(0, 1, 0), R = v3(-F.z, 0, F.x), base = me.p;
@@ -5540,8 +5557,8 @@ int main(void) {
             draw_collapses(&world, (float)GetTime());
             draw_trees(&world, cam.position);
             V3 eyeS = v3(cam.position.x, cam.position.y, cam.position.z);
-            V3 focus = playerAt;
-            if (onFoot && !flying) draw_walker();
+            V3 focus = playerAt;                         // (the walker stays out of the sun's shadow map: at 6 cm a texel,
+                                                         //  its 8-20 cm limbs would shadow themselves in stripes)
             for (int i = 0; i < world.nplanes; i++) if (airframe_near(&world.air[i], focus, 110.0f)) draw_airframe(&world.air[i], 0, eyeS);
             for (int i = 0; i < world.ncars; i++) if (world.cars[i].active && vlen(vsub(world.cars[i].pos, focus)) < 140.0f) draw_car(&world.cars[i], 0, eyeS, 0);
             depthOnly = 0;
@@ -5582,6 +5599,7 @@ int main(void) {
         rlDisableDepthMask();                      // see-through decals: no depth writes, so overlaps just add up
         draw_skids();
         draw_tree_shadows(cam.position);
+        if (onFoot && !flying) draw_walker_shadow();
         rlDrawRenderBatchActive();
         rlEnableDepthMask();
         post_begin_objects();
