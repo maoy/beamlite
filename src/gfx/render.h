@@ -25,18 +25,18 @@ void post_end_objects(void);
 void post_present(const Env *e, float time, float wet, float rain);   // draws the graded image to the screen
 void post_set_roads(const float (*rects)[4], int n, int nHighway);    // road rectangles (x0, x1, z0, z1) for wetness
 void post_set_broadway(float x0, float dxdz, float halfX, float z0, float zmin, float zmax);   // a diagonal road (zmin >= zmax: none)
-Shader post_billboard_shader(void);             // animated LED screens (see render.c for the vertex data layout)
+Shader post_billboard_shader(void);             // animated LED screens (see gfx/shaders/objects.c for the vertex data layout)
 void post_set_billboards(float time, float intensity);
 void post_emissive_begin(float intensity);      // draw glowing things (colour * intensity, can exceed 1)
 void post_emissive_end(void);
 Shader post_emissive_shader(void);              // for models: material shader...
 void post_set_emissive(float intensity);        // ...and its intensity
 // Vehicle paint: per-pixel shading for immediate-mode geometry whose vertices carry a normal and a
-// material id in the colour's alpha (see render.c). bakeAmb/bakeSun are the vertex-light multipliers.
+// material id in the colour's alpha (see gfx/shaders/objects.c). bakeAmb/bakeSun are the vertex-light multipliers.
 void post_paint_begin(const Env *e, Vector3 bakeAmb, Vector3 bakeSun, float time);
 void post_paint_end(void);
 Shader post_water_shader(void);                 // for the sea mesh (uniforms come from post_water_begin)
-Shader post_city_shader(void);                  // per-pixel building facades (see render.c); for the city models
+Shader post_city_shader(void);                  // per-pixel building facades (see gfx/shaders/city.c); for the city models
 void post_set_city(const Env *e, float time);
 Shader post_foliage_shader(void);               // alpha cut-out leaf cards; for the tree models
 Shader post_terrain_shader(void);               // per-pixel ground (grass, rock, woodland); for the terrain models

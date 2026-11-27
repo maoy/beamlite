@@ -43,7 +43,7 @@ void load_world(World *w, int *nextSlot) {
     destruction_reset();
     traffic_clear(w);
     law_reset(w);
-    world_init(w, 0);
+    world_init(w);
     place_poles(w);
     build_world_meshes(w);
     const Region *ny = region_get(REG_NEWYORK);

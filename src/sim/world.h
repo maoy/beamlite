@@ -15,7 +15,7 @@ typedef struct {
     int kind, front;            // front face: 0 +x, 1 -x, 2 +z, 3 -z
     unsigned seed;
     int box;                    // its collision box
-    // Destruction (see physics.c): hard hits add up to permanent damage; past `strength` it collapses.
+    // Destruction (see sim/step.c): hard hits add up to permanent damage; past `strength` it collapses.
     float strength, damage;     // N s of impact
     float hitImp;               // impact gathered for the next breach event, and where it landed
     V3 hitP, hitN;              // impulse-weighted sums of contact point and wall normal
@@ -73,7 +73,7 @@ enum { AC_AIRLINER, AC_HELI };
 typedef struct { float x, z, dx, dz; unsigned seed; int kind; } Plane;
 #define MAX_PLANES 16
 
-// Its soft-body airframe (~40 t of nodes and beams on its landing gear; see physics.c).
+// Its soft-body airframe (~40 t of nodes and beams on its landing gear; see sim/airliner.c).
 #define AF_RINGS 17             // fuselage frames
 #define AF_RN 10                // nodes per frame (k = 0 on the right side, counter-clockwise seen from the nose)
 #define AF_EN 6                 // nodes per engine ring
@@ -89,7 +89,7 @@ typedef struct {
     unsigned seed;
     int asleep;                 // not simulated until a car comes near
     float quiet, vmax;
-    // ---- flight (see physics.c): lifting surfaces, engines, wheels, and the pilot's controls
+    // ---- flight (see sim/airliner.c): lifting surfaces, engines, wheels, and the pilot's controls
     struct { int n[4], m[4]; float a0, slope, gain, flap; unsigned char ctl; signed char flip; } surf[12];   // LE in, LE out, TE out, TE in (m: the same corners on the other skin)
     int nsurf;
     int pilot;                  // flown by the player: never sleeps, controls below apply
@@ -100,7 +100,7 @@ typedef struct {
     int onGround, stall;
     int wrecked;                // too broken to fly: engines and controls are dead, the wings no longer lift
     int nbroken;                // snapped beams (updated as it breaks up)
-    // ---- helicopter (kind AC_HELI; see physics.c). thr is the collective lever, pitch/roll the cyclic, yaw the pedals.
+    // ---- helicopter (kind AC_HELI; see sim/heli.c). thr is the collective lever, pitch/roll the cyclic, yaw the pedals.
     int kind;                   // AC_*
     int mast[2], hub[4];        // mast base and rotor head; four nodes around the head that carry the rotor thrust
     int trHub, skid[2][5];      // tail-rotor hub; skids [right, left] from the upturned tip back
@@ -126,7 +126,6 @@ typedef struct {
 } Duck;
 
 typedef struct {
-    int map;                    // (unused: there is one world)
     Car cars[MAX_CARS]; int ncars;
     Box box[MAX_BOXES]; int nbox;
     Building bld[MAX_BLD]; int nbld;

@@ -4,7 +4,7 @@
 #include "maps/region_def.h"
 #include "maps/blocks.h"
 
-static const Rect NY_STREETS[] = {                               // (keep in step with NY_AV / NY_ST in physics.h)
+static const Rect NY_STREETS[] = {                               // (keep in step with NY_AV / NY_ST in maps/layout.h)
     {-8, 8, CITY_Z0, NY_GRID_Z},                                 // 7th Avenue, full width
     {48, 60, CITY_Z0, NY_GRID_Z}, {-60, -48, CITY_Z0, NY_GRID_Z},    // 6th and 8th Avenues
     {-NY_GRID_X, NY_GRID_X, 44, 50}, {-NY_GRID_X, NY_GRID_X, 72, 78},        // cross streets

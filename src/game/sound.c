@@ -7,7 +7,7 @@
 #include "gfx/crash_fx.h"
 #include "game/destinations.h"
 
-// Each frame: tell the synthesiser (audio.c) what every engine, the wind and the tyres are doing, and
+// Each frame: tell the synthesiser (audio/audio.c) what every engine, the wind and the tyres are doing, and
 // turn sudden stops and newly snapped beams into crash sounds. Other events (glass, explosions,
 // buildings, rotor strikes, ducks) play from where they happen in the code.
 int soundOff;

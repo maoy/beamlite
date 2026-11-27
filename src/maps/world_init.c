@@ -18,15 +18,13 @@ static void begin_region(World *w, int r) {
 }
 static void end_region(void) { g_reg = -1; g_ox = g_oz = 0.0f; }
 
-void world_init(World *w, int map) {
-    (void)map;
+void world_init(World *w) {
     // The world is always the same: build it once, then hand out copies of it as built.
     static World *pristine;
     g_nmound = 0;
     if (pristine) { memcpy(w, pristine, sizeof *w); return; }
     memset(w, 0, sizeof *w);
     w->flyable = w->heli = -1;
-    w->map = MAP_DEFAULT;
     for (int k = 0; k < NREGIONS; k++) {
         begin_region(w, REGION_ORDER[k]);
         REGIONS[g_reg].def->build(w);

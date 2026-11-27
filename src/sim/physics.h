@@ -25,7 +25,7 @@ int in_midtown(float x, float z);       // in New York's paved core (kerb to ker
 // Road rectangles (x0, x1, z0, z1) nearest (x, z), highways first.
 int road_rects(float (*out)[4], int max, int *nHighway, float x, float z);
 
-void world_init(World *w, int map);     // the whole world (map is ignored: kept for the tests' sake)
+void world_init(World *w);              // the whole world
 int world_add_tree(World *w, float x, float z, float h, int kind);
 void world_build_grid(World *w);        // call after adding obstacles by hand
 int world_point_solid(const World *w, V3 p);

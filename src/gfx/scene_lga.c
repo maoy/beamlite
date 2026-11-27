@@ -5,6 +5,7 @@
 #include "gfx/glow.h"
 #include "gfx/props.h"
 #include "gfx/scene_airport.h"
+#include "gfx/markings.h"
 
 // A concourse: a long glass pier of gates running north off a terminal, under a shallow barrel roof.
 void build_concourse(MeshB *m, const Building *B) {

@@ -3,6 +3,7 @@
 #include "gfx/mesh.h"
 #include "gfx/buildings.h"
 #include "gfx/glow.h"
+#include "gfx/markings.h"
 
 const Color LIVERY[] = {{200, 30, 40, 255}, {20, 50, 120, 255}, {0, 130, 140, 255}, {230, 110, 20, 255}, {40, 120, 60, 255}, {110, 40, 140, 255}};
 
@@ -141,12 +142,6 @@ void build_airport_extras(MeshB *m, const World *w) {
     #undef LIGHT
 }
 
-// Runway, taxiway, apron and car-park paint.
-void paint_c(MeshB *m, float x0, float x1, float z0, float z1, Color c) {
-    V3 a = v3(x0, 0, z0), b = v3(x1, 0, z0), cc = v3(x1, 0, z1), d = v3(x0, 0, z1);
-    a.y = lth(a.x, a.z) + 0.03f; b.y = lth(b.x, b.z) + 0.03f; cc.y = lth(cc.x, cc.z) + 0.03f; d.y = lth(d.x, d.z) + 0.03f;
-    mb_quad(m, a, b, cc, d, c, v3((x0 + x1) * 0.5f, -10, (z0 + z1) * 0.5f));
-}
 // A 7-segment digit. (u, v): across and up in the reader's frame; the reader faces +x (east) or -x.
 void paint_digit(MeshB *m, int dgt, float x, float zLeft, int east) {
     static const unsigned char SEG[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};   // bits a b c d e f g

@@ -26,3 +26,10 @@ void build_markings(const World *w) {
     markings = mb_model(&m);
     hasMarkings = 1;
 }
+
+// Runway, taxiway, apron and car-park paint.
+void paint_c(MeshB *m, float x0, float x1, float z0, float z1, Color c) {
+    V3 a = v3(x0, 0, z0), b = v3(x1, 0, z0), cc = v3(x1, 0, z1), d = v3(x0, 0, z1);
+    a.y = lth(a.x, a.z) + 0.03f; b.y = lth(b.x, b.z) + 0.03f; cc.y = lth(cc.x, cc.z) + 0.03f; d.y = lth(d.x, d.z) + 0.03f;
+    mb_quad(m, a, b, cc, d, c, v3((x0 + x1) * 0.5f, -10, (z0 + z1) * 0.5f));
+}

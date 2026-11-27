@@ -8,3 +8,4 @@ void draw_gauges(const Car *c);
 void police_lens(const Car *c, int side, Color col, int mat);
 int police_flash(const Car *c, int side);
 void draw_car(const Car *c, int beamView, V3 eye, int interior);
+int car_in_view(const Car *c, Camera3D cam, float range);

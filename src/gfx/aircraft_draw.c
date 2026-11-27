@@ -85,14 +85,6 @@ int airframe_in_view(const Airframe *A, Camera3D cam) {
     if (vdot(d, d) > 1500.0f * 1500.0f) return 0;             // beyond that the fog has it
     return vdot(d, f) > -0.5f * vlen(vsub(A->c.bmax, A->c.bmin));
 }
-// Worth drawing this car? Near enough, and not well behind the camera.
-int car_in_view(const Car *c, Camera3D cam, float range) {
-    V3 eye = v3(cam.position.x, cam.position.y, cam.position.z), d = vsub(c->pos, eye);
-    float d2 = vdot(d, d);
-    if (d2 > range * range) return 0;
-    V3 f = vnorm(vsub(v3(cam.target.x, cam.target.y, cam.target.z), eye));
-    return d2 < 15.0f * 15.0f || vdot(d, f) > -6.0f;
-}
 int airframe_near(const Airframe *A, V3 p, float r) {
     float dx = fmaxf(fmaxf(A->c.bmin.x - p.x, p.x - A->c.bmax.x), 0.0f), dz = fmaxf(fmaxf(A->c.bmin.z - p.z, p.z - A->c.bmax.z), 0.0f);
     return dx * dx + dz * dz < r * r;

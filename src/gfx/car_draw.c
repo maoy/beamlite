@@ -343,3 +343,12 @@ void draw_car(const Car *c, int beamView, V3 eye, int interior) {
     if (!beamView && police) draw_police_parts(c);
     for (int i = 0; i < c->nw; i++) draw_wheel(c, i);
 }
+
+// Worth drawing this car? Near enough, and not well behind the camera.
+int car_in_view(const Car *c, Camera3D cam, float range) {
+    V3 eye = v3(cam.position.x, cam.position.y, cam.position.z), d = vsub(c->pos, eye);
+    float d2 = vdot(d, d);
+    if (d2 > range * range) return 0;
+    V3 f = vnorm(vsub(v3(cam.target.x, cam.target.y, cam.target.z), eye));
+    return d2 < 15.0f * 15.0f || vdot(d, f) > -6.0f;
+}

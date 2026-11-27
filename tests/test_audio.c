@@ -1,5 +1,5 @@
 // Headless sound check: renders each voice through the synthesiser and reports its level, and writes
-// the lot to a WAV to listen to. Build: cc -O2 -DAUDIO_HEADLESS tests/test_audio.c src/audio/audio.c -Isrc -lm -o ta && ./ta [out.wav]
+// the lot to a WAV to listen to. Build: make test, or ./build/test_audio [out.wav]
 #include "../src/audio/audio.h"
 #include <math.h>
 #include <stdio.h>

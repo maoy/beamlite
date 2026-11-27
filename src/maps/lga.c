@@ -26,7 +26,7 @@ static const Area LG_AREAS[] = {
     {{-160, -40, 96, 150}, 4}, {{40, 200, 96, 150}, 4}, {{280, 440, 96, 150}, 4},   // car parks
 };
 
-// LaGuardia (see physics.h): two terminals with glass concourses, the tower, the Marine Air Terminal,
+// LaGuardia (see maps/layout.h): two terminals with glass concourses, the tower, the Marine Air Terminal,
 // hangars, airliners at the gates, and a few streets of Queens across the parkway.
 static void build_lga(World *w) {
     add_building(w, (Rect){LG_TB_X0, LG_TB_X1, LG_TERM_Z0, LG_TERM_Z1}, BLD_TERMINAL, 20.0f, 3);     // Terminal B

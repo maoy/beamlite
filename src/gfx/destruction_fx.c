@@ -9,7 +9,7 @@
 #include "gfx/city.h"
 #include "gfx/crash_fx.h"
 
-// Buildings breach and collapse (physics.c decides when). Here: holes punched in walls, chunks of
+// Buildings breach and collapse (sim/step.c decides when). Here: holes punched in walls, chunks of
 // masonry thrown out, the building sinking into its own dust, and the rubble pile that replaces it.
 
 // Baked city colours already carry their lighting; this only adds a facet so chunks read as solid.

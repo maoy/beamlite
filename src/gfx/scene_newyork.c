@@ -178,7 +178,7 @@ void build_markings_ny(MeshB *mp) {
     #undef m
 }
 
-// Blocks of the street grid (the same lists physics.c fills with buildings).
+// Blocks of the street grid (the same lists maps/ fills with buildings).
 static const float NYBX[12][2] = {{-299, -279}, {-266, -224}, {-212, -170}, {-158, -116}, {-103, -60}, {-48, -8}, {8, 48}, {60, 103}, {116, 158}, {170, 212}, {224, 266}, {279, 299}};
 static const float NYBZ[10][2] = {{14, 44}, {50, 72}, {78, 100}, {106, 124}, {132, 156}, {162, 186}, {192, 216}, {222, 246}, {252, 276}, {283, 299}};
 #define NY_WALK 3.2f                            // pavement width between kerb and building line
@@ -233,7 +233,8 @@ static void ny_item(MeshB *m, int kind, float x, float z, float ax, float az, fl
     } break;
     }
 }
-const float NY_VENT[NY_VENTS][3] = {{-5.5f, 34, 1}, {6.0f, 62, 0}, {-50.5f, 90, 1}, {57.5f, 58, 0}, {22, 47, 0}, {-30, 75, 0}, {-6.0f, 118, 1}, {40, 103, 0}, {112, 66, 1}, {-108, 96, 0}};
+#define NY_VENTS 10
+static const float NY_VENT[NY_VENTS][3] = {{-5.5f, 34, 1}, {6.0f, 62, 0}, {-50.5f, 90, 1}, {57.5f, 58, 0}, {22, 47, 0}, {-30, 75, 0}, {-6.0f, 118, 1}, {40, 103, 0}, {112, 66, 1}, {-108, 96, 0}};
 
 void build_ny_street(MeshB *m, const World *w) {
     // Kerb line and furniture round every block.

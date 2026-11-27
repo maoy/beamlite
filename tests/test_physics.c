@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
     if (argc > 1) goto pursuit;                 // any argument: just the police pursuit
     Controls idle = {0, 0, 0, 0}, gas = {1, 0, 0, 0}, brake = {0, 1, 0, 0};
     printf("nodes per truck / beams / tris: ");
-    world_init(&W, MAP_DEFAULT); W.ncars = 1;
+    world_init(&W); W.ncars = 1;
     car_build(&W.cars[0], v3(0, terrain_height(0, 0) + CAR_SPAWN_H, 0), 0, v3(1, 0, 0));
     printf("%d / %d / %d\n", W.cars[0].nn, W.cars[0].nb, W.cars[0].nt);
 
@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
     printf("  ride height (lowest node above ground) = %.3f m\n", bottom);
 
     // Acceleration and braking on flat ground, heading -x.
-    world_init(&W, MAP_DEFAULT); W.ncars = 1;
+    world_init(&W); W.ncars = 1;
     car_build(&W.cars[0], v3(60, CAR_SPAWN_H, -60), 3.14159f, v3(1, 0, 0)); // facing -x on flat ground
     run(1, idle);
     float t = 0; int hit100 = 0;
@@ -81,7 +81,7 @@ int main(int argc, char **argv) {
     run(4, brake); report("after 4s braking");
 
     // Cornering
-    world_init(&W, MAP_DEFAULT); W.ncars = 1;
+    world_init(&W); W.ncars = 1;
     car_build(&W.cars[0], v3(0, CAR_SPAWN_H, -60), 3.14159f, v3(1, 0, 0));
     run(1, idle);
     run(3.0f, gas);
@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 4; i++) { run(1.0f, turn); report("  turning"); }
 
     // Tailgate drop while parked: should fold down level on its straps.
-    world_init(&W, MAP_DEFAULT); W.ncars = 1;
+    world_init(&W); W.ncars = 1;
     car_build(&W.cars[0], v3(0, CAR_SPAWN_H, -60), 0, v3(1, 0, 0));
     run(1, idle); car_pop_tailgate(&W.cars[0]); run(3, idle); report("tailgate dropped");
     {
@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
     }
 
     // Wall crash at ~60 km/h
-    world_init(&W, MAP_DEFAULT); W.ncars = 1;
+    world_init(&W); W.ncars = 1;
     car_build(&W.cars[0], v3(-30, CAR_SPAWN_H, 0), 3.14159f, v3(1, 0, 0));
     run(1, idle);
     while (vdot(W.cars[0].vel, W.cars[0].fwd) * 3.6f < 60 && W.cars[0].pos.x > -60) run(0.05f, gas);
@@ -110,7 +110,7 @@ int main(int argc, char **argv) {
     snapshot("/tmp/crash_wall.ppm", &W.cars[0]);
 
     // Ramp jump
-    world_init(&W, MAP_DEFAULT); W.ncars = 1;
+    world_init(&W); W.ncars = 1;
     car_build(&W.cars[0], v3(-40, CAR_SPAWN_H, 0), 0, v3(1, 0, 0));
     run(1, idle);
     float maxY = 0;
@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
     run(3, brake); report("  stopped");
 
     // T-bone another car
-    world_init(&W, MAP_DEFAULT); W.ncars = 2;
+    world_init(&W); W.ncars = 2;
     car_build(&W.cars[0], v3(-30, CAR_SPAWN_H, -50), 0, v3(1, 0, 0));
     car_build(&W.cars[1], v3(0, CAR_SPAWN_H, -50), 3.14159f / 2, v3(0, 0, 1));
     W.cars[1].ctl = (Controls){0, 0.5f, 0, 1};
@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
 
     // Trees: a sapling snaps and the truck drives on; a mature trunk stops it.
     for (int big = 0; big < 2; big++) {
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         int ti = world_add_tree(&W, 0, -60, big ? 14.0f : 4.5f, big ? TREE_CONIFER : TREE_BROADLEAF);
         world_build_grid(&W);
         car_build(&W.cars[0], v3(-45, CAR_SPAWN_H, -60), 0, v3(1, 0, 0));
@@ -145,20 +145,20 @@ int main(int argc, char **argv) {
     }
     {   // The Sparrow hatchback: light, front-wheel drive, softer structure.
         const VehicleDef *hd = vehicle_def(VEH_HATCH);
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_HATCH, v3(0, hd->spawnH, -60), 0, v3(1, 0, 0));
         printf("hatch nodes / beams / tris: %d / %d / %d\n", W.cars[0].nn, W.cars[0].nb, W.cars[0].nt);
         run(3, idle); report("hatch settle 3s");
         float lo = 1e9f; for (int i = 0; i < W.cars[0].nn; i++) lo = fminf(lo, W.cars[0].n[i].p.y);
         printf("  ride height (lowest node above ground) = %.3f m\n", lo);
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_HATCH, v3(60, hd->spawnH, -60), 3.14159f, v3(1, 0, 0));
         run(1, idle);
         float tt = 0;
         for (int i = 0; i < 300; i++) { run(0.1f, gas); tt += 0.1f; if (vdot(W.cars[0].vel, W.cars[0].fwd) * 3.6f >= 100) break; }
         printf("  hatch 0-100 km/h: %.1f s\n", tt);
         // Braking from 100 km/h on the flat (the acceleration run ends up in the hills).
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_HATCH, v3(60, hd->spawnH, -60), 3.14159f, v3(1, 0, 0));
         run(1, idle);
         for (int i = 0; i < W.cars[0].nn; i++) W.cars[0].n[i].v = vadd(W.cars[0].n[i].v, vscale(W.cars[0].fwd, 100 / 3.6f));
@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
         printf("  hatch 100-0 braking distance: %.1f m\n", fabsf(W.cars[0].pos.x - x0));
         report("  hatch stopped");
         // Same stop on snow (grip 0.5).
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_HATCH, v3(60, hd->spawnH, -60), 3.14159f, v3(1, 0, 0));
         W.cars[0].grip = 0.5f;
         run(1, idle);
@@ -177,11 +177,11 @@ int main(int argc, char **argv) {
         x0 = W.cars[0].pos.x;
         while (vdot(W.cars[0].vel, W.cars[0].fwd) > 0.3f) run(0.05f, brake);
         printf("  hatch 100-0 on snow: %.1f m\n", fabsf(W.cars[0].pos.x - x0));
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_HATCH, v3(0, hd->spawnH, -60), 3.14159f, v3(1, 0, 0));
         run(1, idle); run(4.0f, gas); report("hatch before turn");
         for (int i = 0; i < 3; i++) { run(1.0f, (Controls){0.4f, 0, 1.0f, 0}); report("  hatch turning"); }
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_HATCH, v3(-30, hd->spawnH, 0), 3.14159f, v3(1, 0, 0));
         run(1, idle);
         while (vdot(W.cars[0].vel, W.cars[0].fwd) * 3.6f < 50 && W.cars[0].pos.x > -64) run(0.05f, gas);
@@ -196,7 +196,7 @@ int main(int argc, char **argv) {
         const float kmh[3] = {140, 90, 100};
         const char *names[3] = {"hatch 140 km/h into a house", "semi 90 km/h into a warehouse", "semi 100 km/h into an apartment block"};
         for (int t = 0; t < 3; t++) {
-            world_init(&W, MAP_DEFAULT); W.ncars = 1;
+            world_init(&W); W.ncars = 1;
             int done = 0;
             for (int b = 0; b < W.nbld && !done; b++) {
                 Building *B = &W.bld[b];
@@ -218,7 +218,7 @@ int main(int argc, char **argv) {
     for (int r = 0; r < NREGIONS; r++) {   // Traffic: 8 AI cars drive each region's junction grid for 90 s.
         const Region *R = region_get(r);
         int m = R->map;
-        world_init(&W, m); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         float px = R->ox - 30, pz = R->oz - 60;
         car_build(&W.cars[0], v3(px, terrain_height(px, pz) + CAR_SPAWN_H, pz), 0, v3(1, 0, 0));    // player parked out of the way
         W.cars[0].ctl = (Controls){0, 1, 0, 1};
@@ -248,7 +248,7 @@ int main(int argc, char **argv) {
     }
     {   // The long-nose semi: six wheels (tandem drive), 8.2 t.
         const VehicleDef *D = vehicle_def(VEH_SEMI);
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_SEMI, v3(-60, terrain_height(-60, 3.5f) + D->spawnH, 3.5f), 0, D->paint);
         printf("semi nodes / beams / tris / wheels: %d / %d / %d / %d\n", W.cars[0].nn, W.cars[0].nb, W.cars[0].nt, W.cars[0].nw);
         run(3, idle); report("semi settle 3s");
@@ -257,7 +257,7 @@ int main(int argc, char **argv) {
         float x0 = W.cars[0].pos.x; int k = 0;
         for (; k < 100 && vlen(W.cars[0].vel) > 0.3f; k++) run(0.1f, (Controls){0, 1, 0, 0});
         printf("  semi 80-0 braking distance: %.1f m, damage %.1f\n", W.cars[0].pos.x - x0, W.cars[0].damage);
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_SEMI, v3(-50, terrain_height(-50, 0) + D->spawnH, 0), 3.14159f, D->paint);
         run(0.5f, idle);
         for (int i = 0; i < W.cars[0].nn; i++) W.cars[0].n[i].v = vadd(W.cars[0].n[i].v, v3(-60 / 3.6f, 0, 0));
@@ -266,7 +266,7 @@ int main(int argc, char **argv) {
     }
     {   // Airport: the parked airliners are soft bodies. Settled on their gear, they sleep; a pickup at
         // 100 km/h into an engine wakes one, stops dead, and dents and bends it without blowing up.
-        world_init(&W, MAP_AIRPORT);
+        world_init(&W);
         Airframe *A = &W.air[1];
         float g = terrain_height(W.planes[1].x, W.planes[1].z);
         printf("airliner: %d nodes, %d beams; settled nose %.2f m, tail %.2f m up; asleep %d\n", A->c.nn, A->c.nb,
@@ -283,7 +283,7 @@ int main(int argc, char **argv) {
     }
     {   // Flying the airliner on the runway: full throttle, take-off flaps, rotate at 62 m/s, climb out;
         // then a steep dive into the bay, which should wreck it without the simulation blowing up.
-        world_init(&W, MAP_AIRPORT); W.ncars = 0;
+        world_init(&W); W.ncars = 0;
         Airframe *A = &W.air[W.flyable];
         A->pilot = 1; A->thr = 1; A->flaps = 0.5f;
         float x0 = A->pos.x, liftoff = -1, vmax = 0;
@@ -308,7 +308,7 @@ int main(int argc, char **argv) {
     {   // The helicopter on the pad: spool up, lift off at ~70% collective, settle into a hover, fly
         // forward with the stick down, then let go (it slows and lets itself down). Separately: fly it
         // at the control tower (the blades strike and it falls), and land at increasing sink rates.
-        world_init(&W, MAP_AIRPORT); W.ncars = 0;
+        world_init(&W); W.ncars = 0;
         Airframe *A = &W.air[W.heli];
         float M = 0; for (int i = 0; i < A->c.nn; i++) M += A->c.n[i].m;
         printf("helicopter: %d nodes, %d beams, %.0f kg; asleep on the pad %d\n", A->c.nn, A->c.nb, M, A->asleep);
@@ -327,7 +327,7 @@ int main(int argc, char **argv) {
         for (; t < (int)(60 * SIM_HZ) && !A->onGround; t++) world_substep(&W, H);
         printf("helicopter let go: down after %.0f s at %.1f m/s, damaged beams %d, rotor broken %d\n", t / SIM_HZ, A->vel.y, airframe_damaged_beams(A), A->rotorBroken);
 
-        world_init(&W, MAP_AIRPORT); W.ncars = 0;
+        world_init(&W); W.ncars = 0;
         A = &W.air[W.heli]; A->pilot = 1;
         for (t = 0; t < (int)(8 * SIM_HZ); t++) world_substep(&W, H);
         A->thr = 0.62f;
@@ -345,7 +345,7 @@ int main(int argc, char **argv) {
         printf("helicopter into the tower: rotor strike %d at %.0f m; fell, now %.1f m up, snapped beams %d, exploded %d\n", A->rotorBroken, hitY, A->agl, A->nbroken, A->c.exploded);
         const float sink[3] = {2.0f, 4.0f, 7.0f};
         for (int k = 0; k < 3; k++) {
-            world_init(&W, MAP_AIRPORT); W.ncars = 0;
+            world_init(&W); W.ncars = 0;
             A = &W.air[W.heli]; A->asleep = 0;
             for (int i = 0; i < A->c.nn; i++) { A->c.n[i].p.y += 0.6f; A->c.n[i].v.y = -sink[k]; }
             for (t = 0; t < (int)(3 * SIM_HZ); t++) world_substep(&W, H);
@@ -353,7 +353,7 @@ int main(int argc, char **argv) {
         }
     }
     {   // Rebuilding: knock a building down, park a car on the rubble, stand it back up.
-        world_init(&W, MAP_DEFAULT); W.ncars = 1;
+        world_init(&W); W.ncars = 1;
         int b = -1;
         for (int i = 0; i < W.nbld && b < 0; i++) if (W.bld[i].kind == BLD_HOUSE) b = i;
         Building *B = &W.bld[b];
@@ -374,7 +374,7 @@ int main(int argc, char **argv) {
     {   // Rubber ducks: hidden in every region, and found by touching one.
         for (int r = 0; r < NREGIONS; r++) {
             int m = region_get(r)->map;
-            world_init(&W, m); W.ncars = 1;
+            world_init(&W); W.ncars = 1;
             int roof = 0, water = 0, solid = 0, nd = 0;
             for (int i = 0; i < W.nduck; i++) {
                 if (region_at(W.duck[i].p.x, W.duck[i].p.z) != r) continue;
@@ -397,7 +397,7 @@ int main(int argc, char **argv) {
         }
     }
     {   // The generated map: buildings and trees exist and the test routes above are clear of them.
-        world_init(&W, MAP_DEFAULT);
+        world_init(&W);
         printf("world: %d buildings, %d trees, %d aircraft, %d ducks\n", W.nbld, W.ntree, W.nplanes, W.nduck);
     }
     snapshot("/tmp/tbone_striker.ppm", &W.cars[0]);
@@ -405,7 +405,7 @@ int main(int argc, char **argv) {
     printf("engine vs damage (pickup, 5 s flat out):");
     static const float DMG[] = {0, 15, 30, 50, 60, 70, 90};
     for (int k = 0; k < 7; k++) {
-        world_init(&W, MAP_DEFAULT);
+        world_init(&W);
         W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_PICKUP, v3(-20, CAR_SPAWN_H, 3.5f), 0, v3(0.8f, 0.8f, 0.8f));
         for (int i = 0; i < (int)(1.0f * SIM_HZ); i++) world_substep(&W, H);         // settle
@@ -419,7 +419,7 @@ int main(int argc, char **argv) {
     // The police SUV: sits on its wheels undamaged, pulls hard, and its siren flag starts off.
     {
         const VehicleDef *D = vehicle_def(VEH_POLICE);
-        world_init(&W, MAP_DEFAULT);
+        world_init(&W);
         W.ncars = 1;
         car_build_vehicle(&W.cars[0], VEH_POLICE, v3(-20, D->spawnH, 3.5f), 0, D->paint);
         int sirenOff = !W.cars[0].siren;
@@ -438,7 +438,7 @@ pursuit:
     // A pursuit: the player sits parked on a street; the patrol cars must find their way there with sirens on,
     // and switch them off again when it is called off. Then the same with the player driving away.
     for (int run = 0; run < 2; run++) {
-        world_init(&W, MAP_DEFAULT);
+        world_init(&W);
         W.ncars = 1;
         const VehicleDef *hd = vehicle_def(VEH_HATCH);
         car_build_vehicle(&W.cars[0], VEH_HATCH, v3(-38, terrain_height(-38, 72) + hd->spawnH, 72), 3.14159f * 0.5f, v3(1, 0, 0));

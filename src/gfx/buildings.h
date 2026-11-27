@@ -3,7 +3,7 @@
 #include "app.h"
 #include "gfx/mesh.h"
 
-// Surface materials the city shader draws on a wall or roof (render.c, material()).
+// Surface materials the city shader draws on a wall or roof (gfx/shaders/city.c, material()).
 enum { WALL_BRICK = 200, WALL_SIDING, WALL_STUCCO, WALL_METAL, WALL_CONCRETE, WALL_TILE, WALL_SLATE, WALL_GLASS, WALL_PLANK };
 
 extern unsigned bseed;
