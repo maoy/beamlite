@@ -4,6 +4,7 @@
 #include "gfx/terrain_mesh.h"
 #include "gfx/buildings.h"
 #include "gfx/trees.h"
+#include "core/clock.h"
 
 // The airport's outlying land, dressed for the view from the air: woods, hill villages with tiled
 // roofs and the roads that wind out to them. None of it is solid; it stands on the coarse terrain
@@ -134,7 +135,7 @@ void build_scenery(const World *w) {
     }
     scTown = mb_model(&tm);
     scTown.materials[0].shader = post_city_shader();
-    if (getenv("BEAMLITE_PROF")) for (int v = 0; v < nScVil; v++) printf("village %d at x %.0f z %.0f, ground %.0f m\n", v, scVil[v][0], scVil[v][1], lth(scVil[v][0], scVil[v][1]));
+    if (clockScripted) for (int v = 0; v < nScVil; v++) printf("village %d at x %.0f z %.0f, ground %.0f m\n", v, scVil[v][0], scVil[v][1], lth(scVil[v][0], scVil[v][1]));
 
     // Trees: thick where the woodland mask is, a scatter elsewhere. One lumpy crown each.
     MeshB m = {0};

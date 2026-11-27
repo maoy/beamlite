@@ -2,6 +2,7 @@
 #include "ui/frontend.h"
 #include "ui/hud.h"
 #include "game/world_flow.h"
+#include "game/dev_hooks.h"
 
 // The splash (logo over a picture, two seconds) and the map menu. The pictures are frames from the
 // game itself, kept in assets/; a missing file just leaves a plain backdrop.
@@ -83,7 +84,7 @@ static float fe_wrap(const char *s, float x, float y, float w, float size, Color
 }
 static void fe_shot(const char *what) {             // BEAMLITE_FE_SHOT=<prefix>: save this screen (for checking the front end)
     Image im = LoadImageFromScreen();
-    ExportImage(im, TextFormat("%s.%s.png", getenv("BEAMLITE_FE_SHOT"), what));
+    ExportImage(im, TextFormat("%s.%s.png", hooks.menuShot, what));
     UnloadImage(im);
 }
 
@@ -118,12 +119,12 @@ void fe_splash(void) {
     int shot = 0;
     while (!WindowShouldClose()) {
         float t = (float)(GetTime() - t0);
-        if (getenv("BEAMLITE_FE_SHOT")) t = 1.1f;
+        if (hooks.menuShot) t = 1.1f;
         if (t >= 2.0f || (t > 0.3f && (GetKeyPressed() || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))) break;
         BeginDrawing();
         fe_draw_splash(t);
         EndDrawing();
-        if (getenv("BEAMLITE_FE_SHOT") && ++shot == 20) { fe_shot("splash"); break; }
+        if (hooks.menuShot && ++shot == 20) { fe_shot("splash"); break; }
     }
 }
 
@@ -143,10 +144,10 @@ void fe_loading(int map) {
 int fe_pick_map(int sel, int cancel) {
     float shown = (float)sel, age = 0;
     int frames = 0, ducksWas = ducksOn;
-    if (getenv("BEAMLITE_FE_DUCKS")) ducksOn = 1;
-    if (getenv("BEAMLITE_FE_SEL")) sel = atoi(getenv("BEAMLITE_FE_SEL")) % MAP_COUNT;
+    if (hooks.menuDucks) ducksOn = 1;
+    if (hooks.menuSel >= 0) sel = hooks.menuSel;
     while (!WindowShouldClose()) {
-        float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight(), u = fminf(sh / 900.0f, sw / 1440.0f), dt = getenv("BEAMLITE_FE_SHOT") ? 1.0f / 60.0f : fminf(GetFrameTime(), 0.05f);
+        float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight(), u = fminf(sh / 900.0f, sw / 1440.0f), dt = hooks.menuShot ? 1.0f / 60.0f : fminf(GetFrameTime(), 0.05f);
         age += dt;
         float gap = 24 * u, cw = fminf(410 * u, (sw - 120 * u - (MAP_COUNT - 1) * gap) / MAP_COUNT), ih = cw * 9.0f / 16.0f, ch = ih + 235 * u;
         float x0 = sw * 0.5f - (MAP_COUNT * cw + (MAP_COUNT - 1) * gap) * 0.5f, y0 = sh * 0.5f - ch * 0.5f + 56 * u, ts = fminf(42 * u, cw * 0.1f);
@@ -220,7 +221,7 @@ int fe_pick_map(int sel, int cancel) {
         txt(keys, 70 * u, sh - 52 * u, 20 * u, fe_a(HUD_DIM, in));
         fe_copyright(sw - 70 * u, sh - 52 * u, 20 * u, 2, fe_a(HUD_DIM, in));
         EndDrawing();
-        if (getenv("BEAMLITE_FE_SHOT") && ++frames == 60) { fe_shot("menu"); return sel; }
+        if (hooks.menuShot && ++frames == 60) { fe_shot("menu"); return sel; }
         if (go) return sel;
     }
     return cancel ? -1 : sel;

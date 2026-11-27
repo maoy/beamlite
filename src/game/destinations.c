@@ -6,7 +6,7 @@
 const V3 PALETTE[] = {{0.71f, 0.72f, 0.74f},   // bare stainless for the player
                              {0.10f, 0.35f, 0.85f}, {0.95f, 0.75f, 0.10f}, {0.15f, 0.65f, 0.30f},
                              {0.92f, 0.92f, 0.92f}, {0.55f, 0.20f, 0.75f}, {0.95f, 0.45f, 0.10f}, {0.20f, 0.20f, 0.22f}};
-V3 player_paint(void) { return vehicle_def(playerType)->paint; }
+V3 player_paint(void) { return vehicle_def(player.vehicle)->paint; }
 
 // Start: facing the ramp on Default; facing up 7th Avenue toward Times Square on New York.
 float sndHush;                   // sound: the player's car was just replaced, so its jump in speed is not a crash
@@ -31,12 +31,12 @@ V3 dest_pos(int d) {
     return v3(D->x + ox, 0, D->z + oz);
 }
 void spawn_player(World *w) {
-    onFoot = 0;
+    player.onFoot = 0;
     skids_forget(0);
     sndHush = 0.3f;
     V3 p = dest_pos(startDest);
     float hr = DESTS[startDest].hdg * PI / 180.0f;
-    car_build_vehicle(&w->cars[0], playerType, v3(p.x, terrain_height(p.x, p.z) + vehicle_def(playerType)->spawnH, p.z), -hr, player_paint());
+    car_build_vehicle(&w->cars[0], player.vehicle, v3(p.x, terrain_height(p.x, p.z) + vehicle_def(player.vehicle)->spawnH, p.z), -hr, player_paint());
 }
 
 const V3 TAXI = {0.96f, 0.74f, 0.08f};

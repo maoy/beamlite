@@ -7,10 +7,10 @@
 
 // A soft shadow on the ground under the walker (it casts none into the sun's shadow map).
 void draw_walker_shadow(void) {
-    float g = lth(me.p.x, me.p.z), lift = fmaxf(me.p.y - g, 0.0f), k = 1.0f / (1.0f + lift * 0.8f);
-    V3 F = me_fwd(), R = v3(-F.z, 0, F.x), c = v3(me.p.x, g + 0.03f, me.p.z);
-    float rf = me.down > 0 ? 0.95f : 0.32f, rr = me.down > 0 ? 0.35f : 0.30f;
-    if (me.down > 0) c = vadd(c, vscale(F, 0.7f));
+    float g = lth(player.walker.p.x, player.walker.p.z), lift = fmaxf(player.walker.p.y - g, 0.0f), k = 1.0f / (1.0f + lift * 0.8f);
+    V3 F = me_fwd(), R = v3(-F.z, 0, F.x), c = v3(player.walker.p.x, g + 0.03f, player.walker.p.z);
+    float rf = player.walker.down > 0 ? 0.95f : 0.32f, rr = player.walker.down > 0 ? 0.35f : 0.30f;
+    if (player.walker.down > 0) c = vadd(c, vscale(F, 0.7f));
     unsigned char a = (unsigned char)(110 * k);
     rlBegin(RL_TRIANGLES);
     for (int i = 0; i < 16; i++) {
@@ -24,11 +24,11 @@ void draw_walker_shadow(void) {
 }
 // The walker: legs and arms swinging as it goes, laid flat while knocked down.
 void draw_walker(void) {
-    V3 F = me_fwd(), U = v3(0, 1, 0), R = v3(-F.z, 0, F.x), base = me.p;
-    if (me.down > 0) { V3 nU = F; F = vscale(U, -1); U = nU; base = vadd(base, v3(0, 0.15f, 0)); }
-    if (me.swim) base = vadd(base, v3(0, 0.0f, 0));
-    float sp = sqrtf(me.v.x * me.v.x + me.v.z * me.v.z), sw = fminf(1.0f, sp / 2.0f) * (sp > 3.0f ? 0.75f : 0.5f), s = sinf(me.phase);
-    if (me.down > 0 || !me.ground) sw *= 0.3f;
+    V3 F = me_fwd(), U = v3(0, 1, 0), R = v3(-F.z, 0, F.x), base = player.walker.p;
+    if (player.walker.down > 0) { V3 nU = F; F = vscale(U, -1); U = nU; base = vadd(base, v3(0, 0.15f, 0)); }
+    if (player.walker.swim) base = vadd(base, v3(0, 0.0f, 0));
+    float sp = sqrtf(player.walker.v.x * player.walker.v.x + player.walker.v.z * player.walker.v.z), sw = fminf(1.0f, sp / 2.0f) * (sp > 3.0f ? 0.75f : 0.5f), s = sinf(player.walker.phase);
+    if (player.walker.down > 0 || !player.walker.ground) sw *= 0.3f;
     Color jeans = {44, 58, 92, 255}, shirt = {196, 78, 32, 255}, skin = {214, 170, 136, 255}, hair = {52, 38, 28, 255}, shoe = {30, 30, 32, 255};
     #define P(x, y, z) vadd(base, vadd(vadd(vscale(F, x), vscale(U, y)), vscale(R, z)))
     for (int sd = -1; sd <= 1; sd += 2) {               // legs from the hips, arms from the shoulders, swinging opposite

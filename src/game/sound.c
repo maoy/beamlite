@@ -68,7 +68,7 @@ void sound_frame(World *w, Camera3D cam, int flying, const Airframe *ap, int ins
         if (!c->active || c->exploded) continue;
         float rev = car_rev(i, c, dt), sp = vlen(c->vel);
         float load = fmaxf(c->ctl.throttle, vdot(c->vel, c->fwd) < -0.3f ? c->ctl.brake : 0.0f);
-        int running = i == 0 ? !flying && !onFoot : (sp > 0.5f || c->ctl.throttle > 0.02f);    // parked cars are switched off
+        int running = i == 0 ? !flying && !player.onFoot : (sp > 0.5f || c->ctl.throttle > 0.02f);    // parked cars are switched off
         float eng = car_engine_health(c);
         if (!running || eng <= 0) continue;                 // a dead engine makes no sound
         load *= eng; rev *= 0.5f + 0.5f * eng;              // a hurt one labours
@@ -97,7 +97,7 @@ void sound_frame(World *w, Camera3D cam, int flying, const Airframe *ap, int ins
     for (int k = 1; k < AUD_CARS; k++) { P.car[k] = keep[k]; slot[k] = keep[k].id; }
 
     // Wind and tyres, for whatever the listener is riding in.
-    V3 yv = flying && ap ? ap->vel : onFoot ? me.v : pc->vel;
+    V3 yv = flying && ap ? ap->vel : player.onFoot ? player.walker.v : pc->vel;
     float sp = vlen(yv);
     P.wind = fminf(1.0f, powf(sp / 80.0f, 1.6f)) * (inside ? 0.45f : 0.7f) + 0.02f;
     if (!flying) {

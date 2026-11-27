@@ -81,18 +81,18 @@ static const char *place_name(V3 p) { int r = region_at(p.x, p.z); return r < 0 
 char footPrompt[64];                     // "[F] GET IN ..." when something is close enough
 void draw_foot_hud(const World *w, int help) {
     float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
-    const char *zn = zone_name(me.p);
+    const char *zn = zone_name(player.walker.p);
     hud_panel(16, 16, 74 + txtw(zn, 20), 40);
     slash(26, 26, 5, 20, HUD_ORANGE); slash(35, 26, 5, 20, HUD_ORANGE);
     txt(zn, 58, 26, 20, RAYWHITE);
-    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(me.p), ENV->name, WEATHER_NAME[weather], game_fps());
+    const char *tr = TextFormat("%s [M]   %s [L]   %s [O]     %d FPS", place_name(player.walker.p), ENV->name, WEATHER_NAME[weather], game_fps());
     txt(tr, sw - 22 - txtw(tr, 15), 22, 15, HUD_DIM);
     float px = 16, py = sh - 96, pw = 430, ph = 80;
     hud_panel(px, py, pw, ph);
     slash(px + 12, py + 16, 4, 26, HUD_ORANGE);
-    txt(me.down > 0 ? "KNOCKED DOWN" : me.swim ? "SWIMMING" : "ON FOOT", px + 30, py + 14, 28, me.down > 0 ? (Color){240, 60, 50, 255} : RAYWHITE);
+    txt(player.walker.down > 0 ? "KNOCKED DOWN" : player.walker.swim ? "SWIMMING" : "ON FOOT", px + 30, py + 14, 28, player.walker.down > 0 ? (Color){240, 60, 50, 255} : RAYWHITE);
     txt("W/S walk   A/D turn   SHIFT run   SPACE jump   F get in", px + 30, py + 52, 14, HUD_DIM);
-    float kmh = sqrtf(me.v.x * me.v.x + me.v.z * me.v.z) * 3.6f;
+    float kmh = sqrtf(player.walker.v.x * player.walker.v.x + player.walker.v.z * player.walker.v.z) * 3.6f;
     const char *spd = TextFormat("%.0f", kmh);
     hud_panel(sw - 176, sh - 96, 160, 80);
     txt(spd, sw - 176 + 104 - txtw(spd, 46), sh - 86, 46, RAYWHITE);
@@ -296,7 +296,7 @@ void draw_duck_hud(const World *w, float dt) {
         DrawTriangle((Vector2){x + 32, 24}, (Vector2){x + 32, 29}, (Vector2){x + 37, 27}, (Color){255, 112, 18, 255});
         txt(s, x + 44, 24, 18, nf == w->nduck ? (Color){255, 204, 26, 255} : RAYWHITE);
     }
-    if (duckInReach) {
+    if (player.duckInReach) {
         const char *s = "[Y]  COLLECT RUBBER DUCK";
         float tw = txtw(s, 24), pw = tw + 36, x = sw * 0.5f - pw * 0.5f, y = GetScreenHeight() * 0.62f;
         hud_panel(x, y, pw, 42);

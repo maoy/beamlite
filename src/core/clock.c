@@ -7,5 +7,6 @@ const char *PROF_NAMES[8] = {"input+traffic", "physics", "camera+fx", "shadow pa
 
 // The clock animation runs on. Scripted runs (BEAMLITE_PROF) count frames at 120 Hz instead of reading the
 // wall clock, so a run draws the same pictures every time.
-double game_time(void) { return getenv("BEAMLITE_PROF") ? (prof_frames[0] + prof_frames[1]) / 120.0 : GetTime(); }
-int game_fps(void) { return getenv("BEAMLITE_PROF") ? 120 : GetFPS(); }
+int clockScripted;
+double game_time(void) { return clockScripted ? (prof_frames[0] + prof_frames[1]) / 120.0 : GetTime(); }
+int game_fps(void) { return clockScripted ? 120 : GetFPS(); }

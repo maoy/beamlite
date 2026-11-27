@@ -12,6 +12,7 @@
 #include "ui/hud.h"
 #include "game/destinations.h"
 #include "game/police.h"
+#include "game/dev_hooks.h"
 
 int ducksOn;                 // "Find the ducks!" on the map menu: off unless the player ticks it
 // Road rectangles for the wet-road reflections: the nearest few to where the player is.
@@ -54,9 +55,9 @@ void load_world(World *w, int *nextSlot) {
     spawn_player(w);
     park_cars(w);
     set_road_rects(w->cars[0].pos);
-    for (int i = 0; i < w->nduck; i++) w->duck[i].found = duckFound[i];   // ducks stay found for the session
-    if (!ducksOn && !getenv("BEAMLITE_PROF")) w->nduck = 0;               // no duck hunt unless it was ticked on the menu
-    if (trafficOn) traffic_init(w, TRAFFIC_CARS, w->cars[0].pos);
+    for (int i = 0; i < w->nduck; i++) w->duck[i].found = player.duckFound[i];   // ducks stay found for the session
+    if (!ducksOn && !hooks.prof) w->nduck = 0;               // no duck hunt unless it was ticked on the menu
+    if (player.trafficOn) traffic_init(w, TRAFFIC_CARS, w->cars[0].pos);
     *nextSlot = w->ncars;
 }
 // Move the player to destination d: a fresh car there, the traffic redealt around it, any chase over.
@@ -64,7 +65,7 @@ void teleport(World *w, int d, int *nextSlot) {
     startDest = d;
     spawn_player(w);
     law_reset(w);
-    if (trafficOn) { traffic_clear(w); traffic_init(w, TRAFFIC_CARS, w->cars[0].pos); }
+    if (player.trafficOn) { traffic_clear(w); traffic_init(w, TRAFFIC_CARS, w->cars[0].pos); }
     *nextSlot = w->ncars;
     set_road_rects(w->cars[0].pos);
     hud_toast(DESTS[d].name);

@@ -3,6 +3,7 @@
 #include "game/state.h"
 #include "ui/hud.h"
 #include "game/sound.h"
+#include "game/dev_hooks.h"
 
 int lawState;
 static V3 lawScene;
@@ -12,8 +13,8 @@ void law_reset(World *w) { lawState = LAW_CLEAR; lawT = lawHeld = lawLost = 0; l
 void law_frame(World *w, float dt, int flying) {
     const Car *pc = &w->cars[0];
     float speed = vlen(pc->vel);
-    V3 you = onFoot ? me.p : pc->pos;                   // where the player is (out of the car, on foot)
-    float yourSpeed = onFoot ? vlen(me.v) : speed;
+    V3 you = player.onFoot ? player.walker.p : pc->pos;                   // where the player is (out of the car, on foot)
+    float yourSpeed = player.onFoot ? vlen(player.walker.v) : speed;
     // Did the player's car just hit someone? Another car close by took damage while the player was moving.
     int hit = 0, hitPolice = 0;
     for (int j = 1; j < w->ncars; j++) {
@@ -26,8 +27,8 @@ void law_frame(World *w, float dt, int flying) {
     }
     lawPrevSpeed = speed;
     if (lawGrace > 0) lawGrace -= dt;
-    if (getenv("BEAMLITE_WANTED") && lawState != LAW_WANTED && lawGrace <= 0) hitPolice = 1;     // scripted runs: start wanted
-    if (flying || (!pc->active && !onFoot)) { if (lawState != LAW_CLEAR) law_reset(w); return; }
+    if (hooks.wanted && lawState != LAW_WANTED && lawGrace <= 0) hitPolice = 1;     // scripted runs: start wanted
+    if (flying || (!pc->active && !player.onFoot)) { if (lawState != LAW_CLEAR) law_reset(w); return; }
     if (lawState == LAW_CLEAR && hit) {
         lawState = LAW_AT_SCENE; lawScene = you; lawT = 0;
         hud_toast(traffic_police_dist(w, you) < 1e8f ? "YOU HIT A CAR: STAY AT THE SCENE" : "YOU HIT A CAR");
