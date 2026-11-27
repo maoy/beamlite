@@ -2,6 +2,10 @@
 #pragma once
 #include "sim/world.h"
 
+// Where each region's origin sits along the highway (the coastline needs these too: sim/coast.h).
+#define AIRPORT_ORIGIN_X -2000.0f
+#define LGA_ORIGIN_X 2100.0f
+
 // The constants below are in each region's own frame (add the region's ox, oz for the world).
 // New York map: a Midtown street grid north of the highway with Broadway cutting across 7th Avenue on a
 // diagonal; the "bowtie" where they cross is centred on (TS_X, TS_Z). Broadway is pedestrian plaza

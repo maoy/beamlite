@@ -4,6 +4,7 @@
 #include "gfx/scene_newyork.h"
 #include "gfx/scene_airport.h"
 #include "gfx/scene_lga.h"
+#include "regions/region_info.h"
 
 // Road paint: zebra crossings at every avenue/street junction and dashed lane lines.
 Model markings; int hasMarkings;
@@ -17,9 +18,10 @@ void build_markings(const World *w) {
     (void)w;
     if (hasMarkings) { UnloadModel(markings); hasMarkings = 0; }
     MeshB m = {0};
-    region_frame(REG_AIRPORT); build_markings_airport(&m);
-    region_frame(REG_NEWYORK); build_markings_ny(&m);
-    region_frame(REG_LGA); build_markings_lga(&m);
+    for (int r = 0; r < NREGIONS; r++) {
+        const RegionInfo *info = &REGION_INFO[region_get(r)->map];
+        if (info->markings) { region_frame(r); info->markings(&m); }
+    }
     region_frame(-1);
     markings = mb_model(&m);
     hasMarkings = 1;

@@ -11,7 +11,6 @@ extern const V3 PALETTE[8];
 V3 player_paint(void);
 extern float sndHush;   // sound: the player's car was just replaced, so its jump in speed is not a crash
 extern const Dest DESTS[11];
-extern const int MAP_START[MAP_COUNT];   // where each card on the title menu starts you
 extern int startDest;   // R puts you back here
 V3 dest_pos(int d);
 void spawn_player(World *w);

@@ -13,6 +13,7 @@
 #include "gfx/trees.h"
 #include "gfx/scenery.h"
 #include "gfx/tree_field.h"
+#include "regions/region_info.h"
 
 int cityMap;                             // the map build_city is working on
 
@@ -33,9 +34,11 @@ static Model build_city(const World *w, Model *glow, Model *pool) {
         if (!P->gone) { if (P->sig >= 0) signal_mesh(&m, P->sig, v3(0, 0, 0)); else pole_mesh(&m, P->x, P->z, P->dx, P->dz); }
         P->c.e = m.n; P->g.e = GLOW.n; P->p.e = POOL.n;
     }
-    region_frame(REG_NEWYORK); build_ny_street(&m, w);
-    region_frame(REG_AIRPORT); build_airport_extras(&m, w);
-    region_frame(REG_LGA); build_lga_extras(&m, w);
+    for (int k = 0; k < NREGIONS; k++) {                 // each region's own dressing
+        int r = REGION_ORDER[k];
+        const RegionInfo *info = &REGION_INFO[region_get(r)->map];
+        if (info->dressing) { region_frame(r); info->dressing(&m, w); }
+    }
     region_frame(-1);
     build_screens(w);                                   // also adds the screens' street glow to POOL
     *glow = mb_model(&GLOW);

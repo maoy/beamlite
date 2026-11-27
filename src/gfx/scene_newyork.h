@@ -11,3 +11,6 @@ void build_wedge(MeshB *m, const Building *B);
 void build_markings_ny(MeshB *mp);
 extern const float NY_VENT[NY_VENTS][3];
 void build_ny_street(MeshB *m, const World *w);
+void newyork_steam(int reg, Vector3 camPos, float sdt);
+int newyork_building(MeshB *m, const Building *B);     // 1 if it dressed this building itself
+

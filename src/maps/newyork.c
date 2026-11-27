@@ -1,11 +1,25 @@
 // The New York region.
-#include "maps/newyork.h"
 #include "maps/roads.h"
 #include "maps/build.h"
+#include "maps/region_def.h"
 #include "maps/blocks.h"
 
+static const Rect NY_STREETS[] = {                               // (keep in step with NY_AV / NY_ST in physics.h)
+    {-8, 8, CITY_Z0, NY_GRID_Z},                                 // 7th Avenue, full width
+    {48, 60, CITY_Z0, NY_GRID_Z}, {-60, -48, CITY_Z0, NY_GRID_Z},    // 6th and 8th Avenues
+    {-NY_GRID_X, NY_GRID_X, 44, 50}, {-NY_GRID_X, NY_GRID_X, 72, 78},        // cross streets
+    {-NY_GRID_X, NY_GRID_X, 100, 106}, {-NY_GRID_X, NY_GRID_X, 124, 132},
+    {30, 78, -13, -7},                                           // service road into the warehouse district
+    {104, 116, CITY_Z0, NY_GRID_Z}, {-116, -104, CITY_Z0, NY_GRID_Z},        // the avenues beyond the core
+    {158, 170, CITY_Z0, NY_GRID_Z}, {-170, -158, CITY_Z0, NY_GRID_Z},
+    {212, 224, CITY_Z0, NY_GRID_Z}, {-224, -212, CITY_Z0, NY_GRID_Z},
+    {266, 278, CITY_Z0, NY_GRID_Z}, {-278, -266, CITY_Z0, NY_GRID_Z},
+    {-NY_GRID_X, NY_GRID_X, 156, 162}, {-NY_GRID_X, NY_GRID_X, 186, 192},    // and the streets uptown
+    {-NY_GRID_X, NY_GRID_X, 216, 222}, {-NY_GRID_X, NY_GRID_X, 246, 252}, {-NY_GRID_X, NY_GRID_X, 276, 282},
+};
+
 // New York map: Times Square landmarks, Midtown blocks, then the warehouse district.
-void build_newyork(World *w) {
+static void build_newyork(World *w) {
     // Landmarks first, so the blocks pack around them: the screen-clad wedge tower in the south gore
     // of the bowtie (between Broadway and 7th Avenue), and the red grandstand steps on the Broadway
     // plaza north of the crossing.
@@ -38,3 +52,17 @@ void build_newyork(World *w) {
     Block top = {{-NY_EDGE, NY_EDGE, NY_GRID_Z + 1, NY_EDGE}, 5};          // and across the top, closing the avenues
     fill_block(w, &top);
 }
+
+// The city is built on the flat.
+static float newyork_grade(float lx, float lz) { return 1.0f - smooth01(-45.0f, -12.0f, lz) * smooth01(360.0f, 320.0f, fabsf(lx)) * smooth01(380.0f, 330.0f, lz); }
+static int newyork_built_up(float x, float z) { (void)x; return z > CITY_Z0 - 2; }
+
+const RegionDef NEWYORK_DEF = {
+    .build = build_newyork,
+    .roads = {NULL, 0, NY_STREETS, NELEM(NY_STREETS), NULL, 0, NULL, 0, 1},
+    .traffic = {3, 5, {-54, 0, 54}, {0, 47, 75, 103, 128}, {6, 8, 6}, {7, 3, 3, 3, 4}, 1u << 2, 0, {{0}}, 0},
+    .grade = newyork_grade,
+    .built_up = newyork_built_up,
+    .scenery_limit = 290.0f,
+    .cab_share = 0.6f,
+};

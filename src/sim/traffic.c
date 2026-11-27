@@ -1,29 +1,16 @@
 // BeamLite — traffic: signalised junctions and AI drivers. See traffic.h.
 
 #include "sim/traffic.h"
+#include "maps/region_def.h"
 #include <string.h>
 
 // ---------------------------------------------------------------- the grid --
-// Junction columns at xs (avenues along z, half-width xh) and rows at zs (streets along x, half-width zh).
+// The grids themselves are in each region's record (maps/<region>.c).
 
-// Junctions can be switched off (`off` bit per node): the highway past the launch ramp (which
-// ends in a drop) and through the crash wall is no place for traffic. Every remaining junction
-// keeps at least two connections, so cars never reach a dead end.
-// Individual links can be blocked too (`blk`: pairs of node indices), and a grid can go without
-// signals (`noSignals`: always green, nothing drawn).
-typedef struct { int nx, nz; float xs[5], zs[5], xh[5], zh[5]; unsigned off; int nblk; int blk[2][2]; int noSignals; } Grid;
-static const Grid GRID_DEFAULT = {3, 3, {-40, 0, 40}, {0, 48, 97}, {4, 7, 4}, {7, 4, 3}, 0, 0, {{0}}, 0};
-static const Grid GRID_NEWYORK = {3, 5, {-54, 0, 54}, {0, 47, 75, 103, 128}, {6, 8, 6}, {7, 3, 3, 3, 4}, 1u << 2, 0, {{0}}, 0};
-// Airport landside loop: highway, access road, forecourt, the two service roads and the apron road.
-// The access road stops at the terminal (link 4-7 blocked); the highway east of the access road crosses the ramp.
-static const Grid GRID_AIRPORT = {3, 3, {-60, 0, 108}, {0, 42, 77}, {4, 7, 4}, {7, 6, 3}, 1u << 2, 1, {{4, 7}}, 1};
-// LaGuardia: the parkway, the two access roads and the frontage road past the terminals, a loop.
-static const Grid GRID_LGA = {2, 2, {-207, 487}, {0, 162}, {7, 7}, {7, 6}, 0, 0, {{0}}, 1};
-static const Grid *GRIDS[MAP_COUNT] = {&GRID_DEFAULT, &GRID_NEWYORK, &GRID_AIRPORT, &GRID_LGA};
-static Grid G;                                  // the grid in use, and where its region sits
+static TrafficGrid G;                                  // the grid in use, and where its region sits
 static float OX, OZ;
 static int GREG = -1;                           // the region the AI drives in
-static void use_region(int reg) { const Region *R = region_get(reg); G = *GRIDS[R->map]; OX = R->ox; OZ = R->oz; }
+static void use_region(int reg) { const Region *R = region_get(reg); G = R->def->traffic; OX = R->ox; OZ = R->oz; }
 static float timer;
 #define CYCLE 30.0f
 
@@ -178,7 +165,7 @@ static void spawn(World *w, Ai *a, V3 avoid, float minDist) {
         int type = rnd() < 0.16f ? VEH_PICKUP : VEH_HATCH;
         a->police = (int)(a - ai) % 6 == 0;             // every sixth driver is a patrol car
         if (a->police) type = VEH_POLICE;
-        V3 paint = (region_get(GREG)->map == MAP_NEWYORK && rnd() < 0.6f) ? PAINT[0] : PAINT[1 + (int)(rnd() * 6) % 6];
+        V3 paint = (region_get(GREG)->def->cab_share > 0 && rnd() < region_get(GREG)->def->cab_share) ? PAINT[0] : PAINT[1 + (int)(rnd() * 6) % 6];
         float yaw = atan2f(-dz, dx);                    // car_build: forward = (cos yaw, 0, -sin yaw)
         car_build_vehicle(&w->cars[a->slot], type, v3(x, terrain_height(x, z) + vehicle_def(type)->spawnH, z), yaw, paint);
         a->prev = from; a->cur = to; a->n = 0;

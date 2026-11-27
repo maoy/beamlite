@@ -1,11 +1,36 @@
 // The airport region.
-#include "maps/airport.h"
 #include "maps/regions.h"
 #include "maps/roads.h"
 #include "maps/build.h"
+#include "maps/region_def.h"
 #include "maps/blocks.h"
 
-void build_airport(World *w) {
+static const Rect AP_STREETS[] = {
+    {-7, 7, 0, 46},              // access road
+    {-66, 114, 36, 48},          // departures forecourt (wide enough for cabs at the kerb)
+    {-64, -56, 7, 80}, {104, 112, 38, 80},  // west and east service roads
+    {-64, 112, 74, 80},          // apron service road (between the terminal and the apron)
+    {123, 136, 38, 44},          // east road on past the tower to the hangars
+    {30, 78, -13, -7},           // service road into the warehouse district
+};
+static const Area AP_AREAS[] = {
+    {{AP_RWY_X0, AP_RWY_X1, AP_RWY_Z0, AP_RWY_Z1}, 4},                    // runway 09/27
+    {{-AP_TWY_X, AP_TWY_X1, AP_TWY_Z0, AP_TWY_Z1}, 4},                    // parallel taxiway
+    {{594, 606, AP_TWY_Z1, AP_RWY_Z0}, 4}, {{1228, 1240, AP_TWY_Z1, AP_RWY_Z0}, 4},   // connectors out on the causeway
+    {{-110, 112, AP_APRON_Z0, AP_APRON_Z1}, 5},                           // apron
+    {{-212, -110, 110, AP_APRON_Z1}, 5},                                  // hangar apron
+    {{112, AP_EAPRON_X1, AP_EAPRON_Z0, AP_APRON_Z1}, 5},                  // east apron, in front of the hangar row
+    {{AP_HELI_X - AP_HELI_HALF, AP_HELI_X + AP_HELI_HALF, AP_HELI_Z - AP_HELI_HALF, AP_HELI_Z + AP_HELI_HALF}, 5},   // helipad
+    {{136, AP_EAPRON_X1, 44, AP_EAPRON_Z0}, 5},                           // hangar floors and the yard behind
+    {{93, 105, AP_TWY_Z1, AP_RWY_Z0}, 4},                                 // connector to the east apron
+    {{-241, -229, AP_TWY_Z1, AP_RWY_Z0}, 4}, {{-6, 6, AP_TWY_Z1, AP_RWY_Z0}, 4}, {{229, 241, AP_TWY_Z1, AP_RWY_Z0}, 4},   // connectors
+    {{10, 90, 14, 34}, 4}, {{-50, -12, 14, 34}, 4},                       // car parks
+    {{AP_NAPRON_X0, AP_NAPRON_X1, AP_NAPRON_Z0, AP_NAPRON_Z1}, 5},       // north apron, across the runway
+    {{AP_NAPRON_X0, AP_NAPRON_X1, AP_NAPRON_Z1, AP_NROW_Z1 + 4}, 5},     // north row floors and the yard behind
+    {{-241, -229, AP_RWY_Z1, AP_NAPRON_Z0}, 4}, {{-6, 6, AP_RWY_Z1, AP_NAPRON_Z0}, 4}, {{229, 241, AP_RWY_Z1, AP_NAPRON_Z0}, 4},   // runway crossings
+};
+
+static void build_airport(World *w) {
     add_building(w, (Rect){AP_TERM_X0, AP_TERM_X1, AP_TERM_Z0, AP_TERM_Z1}, BLD_TERMINAL, 16.0f, 3);
     for (int g = 0; g < AP_NGATES; g++) if (g != 2) add_plane(w, AP_GATES[g], AP_NOSE_Z, 0, 1);   // nose-in at the gates (one stand left free)
     add_building(w, (Rect){AP_ATC_X0, AP_ATC_X1, 55, 63}, BLD_ATC, 44.0f, 3);
@@ -28,3 +53,22 @@ void build_airport(World *w) {
     Block ind = {{34, 74, -38, -14}, 3};                                     // warehouses (shared proving ground)
     fill_block(w, &ind);
 }
+
+// The airfield and its causeway are graded flat.
+static float airport_grade(float lx, float lz) {
+    float d = 1e9f;                                  // distance outside the graded airfield and causeway
+    if (lz > -20.0f) d = fmaxf(fmaxf(0.0f, fabsf(lx) - 262.0f), fmaxf(0.0f, lz - 270.0f));
+    if (lx > 200.0f) d = fminf(d, fmaxf(fmaxf(0.0f, lx - (AP_RWY_X1 + 70.0f)), fmaxf(0.0f, fmaxf(118.0f - lz, lz - 214.0f))));
+    return d < 1e8f ? smooth01(0.0f, 60.0f, d) : 1.0f;
+}
+static int airport_built_up(float x, float z) { return fabsf(x) < 268.0f && z > 6.0f && z < 275.0f; }
+
+const RegionDef AIRPORT_DEF = {
+    .build = build_airport,
+    .roads = {NULL, 0, AP_STREETS, NELEM(AP_STREETS), AP_AREAS, NELEM(AP_AREAS), NULL, 0, 0},
+    .traffic = {3, 3, {-60, 0, 108}, {0, 42, 77}, {4, 7, 4}, {7, 6, 3}, 1u << 2, 1, {{4, 7}}, 1},
+    .grade = airport_grade,
+    .built_up = airport_built_up,
+    .scenery_limit = 290.0f,
+    .airfield = 1,
+};

@@ -1,34 +1,15 @@
 // Ground height, the coast, and the rubble piles of collapsed buildings.
 #include "sim/terrain.h"
 #include "maps/regions.h"
+#include "maps/region_def.h"
+#include "sim/coast.h"
 
 // The washboard dirt section is on the town's cross road, north of the highway.
 int dirt_at(float x, float z) { return fabsf(x - RX(REG_TOWN)) < 8.0f && z > 40.0f && z < 140.0f; }
 int in_midtown(float x, float z) { float lx = x - RX(REG_NEWYORK); return z > CITY_Z0 + 1.0f && z < NY_EDGE + 1.0f && fabsf(lx) < NY_EDGE + 1.0f; }
 
-// The coast: the sea lies north of shore_z. By the airport the bay comes right down to the field and,
-// east of it, into an inlet that the runway crosses on a causeway. LaGuardia sits on the water with
-// Bowery Bay cutting in to its west and Flushing Bay open to its east. Elsewhere the coast is well north.
-static float shore_z(float x) {
-    float ax = x - RX(REG_AIRPORT), lx = x - RX(REG_LGA);
-    float far = 640.0f + 30.0f * sinf(x * 0.0021f + 0.7f);
-    float ap = 252.0f + 40.0f * smooth01(340.0f, 270.0f, ax) - 190.0f * smooth01(300.0f, 420.0f, ax);
-    float s = lerpf(ap, far, smooth01(1380.0f, 1650.0f, ax));
-    float lg = 560.0f - 340.0f * smooth01(-780.0f, -700.0f, lx) * smooth01(-500.0f, -560.0f, lx);   // Bowery Bay
-    lg = lerpf(lg, 90.0f, smooth01(650.0f, 790.0f, lx));                                             // Flushing Bay
-    s = lerpf(s, lg, smooth01(-1000.0f, -880.0f, lx));
-    return s + 14.0f * sinf(ax * 0.013f) + 5.0f * sinf(ax * 0.041f + 1.0f);
-}
-// Metres seaward of the shore (negative on land). Causeways and piers carry runways out over the water.
-float sea_dist(float x, float z) {
-    float ds = z - shore_z(x);
-    if (ds < -60.0f) return ds;
-    float ax = x - RX(REG_AIRPORT), lx = x - RX(REG_LGA);
-    float dc = fmaxf(fmaxf(ax - (AP_RWY_X1 + 75.0f), -ax - 400.0f), fmaxf(116.0f - z, z - 216.0f));   // the airport's causeway
-    float p1 = fmaxf(fmaxf(lx - (LG_R1_X1 + 12.0f), (LG_R1_X0 - 60.0f) - lx), fmaxf((LG_R1_Z0 - 16.0f) - z, z - (LG_R1_Z1 + 16.0f)));   // LaGuardia's piers
-    float p2 = fmaxf(fmaxf((LG_R2_X0 - 16.0f) - lx, lx - (LG_R2_X1 + 16.0f)), fmaxf(z - (LG_R2_Z1 + 12.0f), LG_R2_Z0 - z));
-    return fminf(ds, fminf(dc, fminf(p1, p2)));
-}
+// The coast (sim/coast.h).
+COAST_CODE(static)
 Mound g_mound[MAX_BLD];
 int g_moundOf[MAX_BLD];       // the building each mound belongs to
 int g_nmound;
@@ -67,16 +48,7 @@ static float region_flat(int r, float x, float z) {
     float lx = x - R->ox, lz = z - R->oz;
     if (lx < R->x0 - 200.0f || lx > R->x1 + 200.0f || lz < R->z0 - 200.0f || lz > R->z1 + 200.0f) return 1.0f;
     float k = smooth01(90.0f, 170.0f, sqrtf(lx * lx + lz * lz));
-    if (R->map == MAP_NEWYORK) k *= 1.0f - smooth01(-45.0f, -12.0f, lz) * smooth01(360.0f, 320.0f, fabsf(lx)) * smooth01(380.0f, 330.0f, lz);   // the city is built on the flat
-    else if (R->map == MAP_AIRPORT) {
-        float d = 1e9f;                                  // distance outside the graded airfield and causeway
-        if (lz > -20.0f) d = fmaxf(fmaxf(0.0f, fabsf(lx) - 262.0f), fmaxf(0.0f, lz - 270.0f));
-        if (lx > 200.0f) d = fminf(d, fmaxf(fmaxf(0.0f, lx - (AP_RWY_X1 + 70.0f)), fmaxf(0.0f, fmaxf(118.0f - lz, lz - 214.0f))));
-        if (d < 1e8f) k *= smooth01(0.0f, 60.0f, d);
-    } else if (R->map == MAP_LGA) {
-        float d = fmaxf(fmaxf(-520.0f - lx, lx - 900.0f), fmaxf(-20.0f - lz, lz - 1040.0f));
-        k *= smooth01(0.0f, 60.0f, fmaxf(d, 0.0f));
-    }
+    if (R->def->grade) k *= R->def->grade(lx, lz);
     return k;
 }
 

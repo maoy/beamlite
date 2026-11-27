@@ -13,6 +13,7 @@
 #include "game/destinations.h"
 #include "game/police.h"
 #include "game/dev_hooks.h"
+#include "regions/region_info.h"
 
 int ducksOn;                 // "Find the ducks!" on the map menu: off unless the player ticks it
 // Road rectangles for the wet-road reflections: the nearest few to where the player is.
@@ -21,21 +22,20 @@ void set_road_rects(V3 p) {
     int n = road_rects(rr, 32, &nh, p.x, p.z);
     post_set_roads((const float (*)[4])rr, n, nh);
 }
-// Cars parked about the world: by the town's side streets, cabs on 7th Avenue and at both airports'
-// kerbs, and a Port Authority police SUV at LaGuardia.
+// The cars parked about the world (each region's record lists its own).
 static void park_cars(World *w) {
-    struct { int reg, type; float x, z, yaw; V3 col; } P[] = {
-        {REG_TOWN, VEH_HATCH, -5.8f, 26, PI / 2, PALETTE[1]}, {REG_TOWN, VEH_PICKUP, 5.8f, 30, -PI / 2, PALETTE[2]},
-        {REG_NEWYORK, VEH_HATCH, -6.8f, 24, -PI / 2, TAXI}, {REG_NEWYORK, VEH_HATCH, 6.8f, 58, PI / 2, TAXI}, {REG_NEWYORK, VEH_PICKUP, -6.8f, 114, -PI / 2, PALETTE[1]},
-        {REG_AIRPORT, VEH_HATCH, -20, 47, 0, TAXI}, {REG_AIRPORT, VEH_HATCH, -12, 47, 0, TAXI}, {REG_AIRPORT, VEH_PICKUP, 60, 47, 0, PALETTE[2]},
-        {REG_LGA, VEH_HATCH, -60, 171.5f, 0, TAXI}, {REG_LGA, VEH_HATCH, -48, 171.5f, 0, TAXI}, {REG_LGA, VEH_POLICE, 120, 171.5f, 0, vehicle_def(VEH_POLICE)->paint},
-    };
     w->ncars = 1;
-    for (int i = 0; i < (int)(sizeof P / sizeof P[0]) && w->ncars < MAX_CARS; i++) {
-        float x = P[i].x + region_get(P[i].reg)->ox, z = P[i].z + region_get(P[i].reg)->oz;
-        Car *c = &w->cars[w->ncars++];
-        car_build_vehicle(c, P[i].type, v3(x, terrain_height(x, z) + vehicle_def(P[i].type)->spawnH, z), P[i].yaw, P[i].col);
-        c->ctl = (Controls){0, 0.6f, 0, 1};
+    for (int k = 0; k < NREGIONS; k++) {
+        const Region *R = region_get(REGION_ORDER[k]);
+        const RegionInfo *info = &REGION_INFO[R->map];
+        for (int i = 0; i < info->nparked && w->ncars < MAX_CARS; i++) {
+            const ParkedCar *P = &info->parked[i];
+            float x = P->x + R->ox, z = P->z + R->oz;
+            V3 paint = P->paint == PARK_TAXI ? TAXI : P->paint == PARK_FACTORY ? vehicle_def(P->type)->paint : PALETTE[P->paint];
+            Car *c = &w->cars[w->ncars++];
+            car_build_vehicle(c, P->type, v3(x, terrain_height(x, z) + vehicle_def(P->type)->spawnH, z), P->yaw, paint);
+            c->ctl = (Controls){0, 0.6f, 0, 1};
+        }
     }
 }
 // Build the world (once), and put the player at the start.

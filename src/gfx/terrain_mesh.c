@@ -3,6 +3,7 @@
 #include "core/util.h"
 #include "gfx/env.h"
 #include "gfx/mesh.h"
+#include "regions/region_info.h"
 
 unsigned char fineCell[FC_NZ][FC_NX];
 Model chunkM[FC_NX * FC_NZ], chunkLo[FC_NX * FC_NZ];   // 2 m, and 10 m for far away
@@ -56,13 +57,14 @@ int fine_terrain(float x, float z, float m) {      // inside the finely meshed a
 // Which chunks are fine: around each region (LaGuardia's is larger; the airport's carries on along its
 // causeway) and along the highway, leaving out open sea.
 void fine_cells_init(void) {
-    float rects[NREGIONS + 2][4]; int nr = 0;
+    float rects[NREGIONS * 2 + 1][4]; int nr = 0;
     for (int r = 0; r < NREGIONS; r++) {
         const Region *R = region_get(r);
-        float x0 = -300, x1 = 300, z0 = -300, z1 = 300;
-        if (R->map == MAP_LGA) { x0 = R->x0; x1 = R->x1; z0 = R->z0; z1 = R->z1; }
-        rects[nr][0] = R->ox + x0; rects[nr][1] = R->ox + x1; rects[nr][2] = R->oz + z0; rects[nr][3] = R->oz + z1; nr++;
-        if (R->map == MAP_AIRPORT) { rects[nr][0] = R->ox + 300; rects[nr][1] = R->ox + 1400; rects[nr][2] = R->oz + 100; rects[nr][3] = R->oz + 300; nr++; }
+        const RegionInfo *info = &REGION_INFO[R->map];
+        for (int k = 0; k < info->nfine; k++, nr++) {
+            rects[nr][0] = R->ox + info->fine[k].x0; rects[nr][1] = R->ox + info->fine[k].x1;
+            rects[nr][2] = R->oz + info->fine[k].z0; rects[nr][3] = R->oz + info->fine[k].z1;
+        }
     }
     rects[nr][0] = HWY_X0 - 100; rects[nr][1] = HWY_X1 + 100; rects[nr][2] = -100; rects[nr][3] = 100; nr++;
     memset(fineCell, 0, sizeof fineCell);

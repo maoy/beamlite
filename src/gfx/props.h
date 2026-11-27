@@ -24,3 +24,6 @@ void build_pole_model(void);
 void draw_fallen_poles(const World *w, Vector3 eye);
 void draw_signal_lamps(int lit);
 void refresh_poles(const World *w);
+void place_street_lamps(MeshB *m, const World *w);
+void place_lamps_newyork(MeshB *m, const World *w);
+void place_lamps_airport(MeshB *m, const World *w);

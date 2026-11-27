@@ -23,6 +23,7 @@
 #include "ui/hud.h"
 #include "ui/picker.h"
 #include "ui/teleport.h"
+#include "regions/region_info.h"
 
 // Traffic follows the player from region to region; the law keeps watch.
 static void traffic_and_law(Game *g) {
@@ -114,14 +115,8 @@ static void effects(Game *g) {
         emit_spray(&g->world, sdt);
         update_spray(sdt);
         emit_crash_fx(&g->world, sdt);
-        const Region *nyR = region_get(REG_NEWYORK);
-        if (sdt > 0 && fabsf(g->camPos.x - nyR->ox) < 600 && g->camPos.z > -300 && g->camPos.z < 600)   // steam from the stacks and manholes
-            for (int k = 0; k < NY_VENTS; k++) {
-                float n = (NY_VENT[k][2] > 0.5f ? 9.0f : 5.0f) * sdt;
-                for (int q = (int)n + (frand() < n - (int)n); q > 0; q--)
-                    fx_emit(FX_STEAM, v3(NY_VENT[k][0] + nyR->ox + (frand() - 0.5f) * 0.3f, NY_VENT[k][2] > 0.5f ? 3.0f : 0.1f, NY_VENT[k][1] + nyR->oz + (frand() - 0.5f) * 0.3f),
-                            v3((frand() - 0.5f) * 0.5f, 1.2f + 0.8f * frand(), (frand() - 0.5f) * 0.5f), 3.5f + 2.5f * frand(), 0.5f + 0.4f * frand());
-            }
+        for (int r = 0; r < NREGIONS; r++)           // whatever a region does of its own accord
+            if (REGION_INFO[region_get(r)->map].ambient) REGION_INFO[region_get(r)->map].ambient(r, g->camPos, sdt);
         heli_fx(&g->world, sdt);
         update_fx(sdt);
     }

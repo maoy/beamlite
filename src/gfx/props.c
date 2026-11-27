@@ -7,6 +7,7 @@
 #include "gfx/glow.h"
 #include "gfx/scene_lga.h"
 #include "gfx/city.h"
+#include "regions/region_info.h"
 
 Pole poles[MAX_POLES];
 int nPoles, poleCollect, sigPole[MAX_SIGNALS];
@@ -45,7 +46,7 @@ int lamp_spot_ok(const World *w, float x, float z) {     // (x, z in the region 
            !world_point_solid(w, v3(x, g + 1.0f, z + 0.6f)) && !world_point_solid(w, v3(x, g + 1.0f, z - 0.6f));
 }
 
-static void place_street_lamps(MeshB *m, const World *w) {
+void place_street_lamps(MeshB *m, const World *w) {
     for (int side = -1; side <= 1; side += 2) {
         for (float x = 16.5f; x < 110; x += 18) {                       // avenue, both kerbs
             if (fabsf(x - 40) < 7 || fabsf(x - 80) < 7) continue;
@@ -67,7 +68,7 @@ static void place_street_lamps(MeshB *m, const World *w) {
 }
 
 // Lamps along every avenue and cross-street kerb.
-static void place_lamps_newyork(MeshB *m, const World *w) {
+void place_lamps_newyork(MeshB *m, const World *w) {
     for (int i = 0; i < NY_NAV; i++) {
         float x0 = NY_AV[i][0] - NY_AV[i][1], x1 = NY_AV[i][0] + NY_AV[i][1];
         for (float z = 16; z < NY_GRID_Z - 4; z += 24) {
@@ -96,7 +97,7 @@ void signal_mesh(MeshB *m, int i, V3 o) {
     V3 c0 = vsub(vsub(head, vscale(side, 0.2f)), vscale(face, 0.14f)), c1 = vadd(vadd(head, vscale(side, 0.2f)), vscale(face, 0.14f));
     box_shell(m, v3(fminf(c0.x, c1.x), head.y - 0.55f, fminf(c0.z, c1.z)), v3(fmaxf(c0.x, c1.x), head.y + 0.55f, fmaxf(c0.z, c1.z)), housing, housing);
 }
-static void place_lamps_airport(MeshB *m, const World *w) {
+void place_lamps_airport(MeshB *m, const World *w) {
     for (float x = -60; x < 104; x += 18) {                // forecourt lamps
         if (lamp_spot_ok(w, x, 35.3f)) street_lamp(m, x, 35.3f, 0, 1);
     }
@@ -111,12 +112,7 @@ void place_poles(World *w) {
     nPoles = 0; poleCollect = 1; poleWorld = w;
     for (int r = 0; r < NREGIONS; r++) {
         region_frame(r);
-        switch (region_get(r)->map) {
-            case MAP_NEWYORK: place_lamps_newyork(NULL, w); break;
-            case MAP_AIRPORT: place_lamps_airport(NULL, w); break;
-            case MAP_LGA: place_lamps_lga(NULL, w); break;
-            default: place_street_lamps(NULL, w); break;
-        }
+        REGION_INFO[region_get(r)->map].lamps(NULL, w);
     }
     region_frame(-1);
     poleCollect = 0;

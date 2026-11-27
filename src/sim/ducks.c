@@ -1,5 +1,6 @@
 // The hidden rubber ducks.
 #include "sim/ducks.h"
+#include "maps/region_def.h"
 #include "maps/regions.h"
 
 // ---- rubber ducks
@@ -43,7 +44,7 @@ void place_ducks(World *w) {
     for (int reg = 0; reg < NREGIONS; reg++) {
         const Region *R = &REGIONS[reg];
         duck_rng = 0x0D0C0u + 7919u * (unsigned)R->map;
-        int airport = R->map == MAP_AIRPORT || R->map == MAP_LGA, want = w->nduck + 10;
+        int airport = R->def->airfield, want = w->nduck + 10;
         int b0 = -1, b1 = -1, t0 = -1, t1 = -1;                         // this region's buildings and trees
         for (int i = 0; i < w->nbld; i++) if (region_at(0.5f * (w->bld[i].mn.x + w->bld[i].mx.x), 0.5f * (w->bld[i].mn.z + w->bld[i].mx.z)) == reg) { if (b0 < 0) b0 = i; b1 = i + 1; }
         for (int i = 0; i < w->ntree; i++) if (w->tree[i].kind != TREE_POLE && region_at(w->tree[i].x, w->tree[i].z) == reg) { if (t0 < 0) t0 = i; t1 = i + 1; }

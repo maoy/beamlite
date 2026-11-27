@@ -12,6 +12,7 @@
 #include "game/walker.h"
 #include "game/world_flow.h"
 #include "ui/teleport.h"
+#include "regions/region_info.h"
 
 Hooks hooks;
 static double profEnd, profT0, pt;      // a scripted run's length, start, and the last profiler mark
@@ -33,7 +34,7 @@ void hooks_start(Game *g) {
     if (hooks.prof && getenv("BEAMLITE_MAP")) {            // BEAMLITE_MAP=<n>, BEAMLITE_WEATHER=<n>: the map and weather for screenshots
         if (getenv("BEAMLITE_PROF_DAY")) set_env(1);
         if (getenv("BEAMLITE_WEATHER")) weather = atoi(getenv("BEAMLITE_WEATHER"));
-        teleport(&g->world, MAP_START[atoi(getenv("BEAMLITE_MAP")) % MAP_COUNT], &g->nextSlot);
+        teleport(&g->world, REGION_INFO[atoi(getenv("BEAMLITE_MAP")) % MAP_COUNT].start, &g->nextSlot);
         g->help = 0;
     }
     hooks.drive = hooks.prof && getenv("BEAMLITE_DRIVE");    // BEAMLITE_DRIVE=<vehicle>,<x>,<z>,<heading deg>,<km/h>: the player cruises straight from there

@@ -3,6 +3,7 @@
 #include "core/util.h"
 #include "gfx/env.h"
 #include "gfx/mesh.h"
+#include "regions/region_info.h"
 
 Model stumpModel;
 
@@ -39,7 +40,10 @@ TreeB treeProto[2][TREE_VARIANTS];
 Model treeModel[2][TREE_VARIANTS];
 TreeB pineProto[TREE_VARIANTS];          // by the airport's warm coast, umbrella pines stand in for firs
 Model pineModel[TREE_VARIANTS];
-int tree_pine(const Tree *t) { return t->kind == TREE_CONIFER && region_at(t->x, t->z) == REG_AIRPORT; }
+int tree_pine(const Tree *t) {
+    int r = region_at(t->x, t->z);
+    return t->kind == TREE_CONIFER && r >= 0 && REGION_INFO[region_get(r)->map].pines;
+}
 static Texture2D leafTex;
 static unsigned tbSeed;
 static float tb_rnd(void) { tbSeed = tbSeed * 1664525u + 1013904223u; return (tbSeed >> 8) / 16777216.0f; }

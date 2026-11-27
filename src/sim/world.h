@@ -50,14 +50,17 @@ typedef struct {
 // west, the town with the proving ground in the middle, New York, and LaGuardia by the water in the east.
 enum { MAP_DEFAULT, MAP_NEWYORK, MAP_AIRPORT, MAP_LGA, MAP_COUNT };
 const char *map_name(int map);
+typedef struct RegionDef RegionDef;      // see maps/region_def.h
 typedef struct {
     int map;                    // MAP_*: what is built there
     float ox, oz;               // where its local origin sits in the world
     float x0, x1, z0, z1;       // its extent, local
     const char *name;
+    const RegionDef *def;
 } Region;
 #define NREGIONS 4
 enum { REG_AIRPORT, REG_TOWN, REG_NEWYORK, REG_LGA };
+extern const int REGION_ORDER[NREGIONS];   // the order regions are built and dressed in
 const Region *region_get(int r);
 int region_at(float x, float z);        // the region whose extent holds (x, z), or -1 (the country between)
 int region_of_map(int map);

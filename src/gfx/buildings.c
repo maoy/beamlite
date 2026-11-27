@@ -7,6 +7,7 @@
 #include "gfx/scene_airport.h"
 #include "gfx/scene_lga.h"
 #include "gfx/city.h"
+#include "regions/region_info.h"
 
 unsigned bseed;
 float brnd(void) { bseed = bseed * 1664525u + 1013904223u; return (bseed >> 8) / 16777216.0f; }
@@ -73,7 +74,8 @@ void build_building(MeshB *m, const Building *B) {
     if (B->kind == BLD_HANGAR) { build_hangar(m, B); return; }
     if (B->kind == BLD_CONCOURSE) { build_concourse(m, B); return; }
     if (B->kind == BLD_ROTUNDA) { build_rotunda(m, B); return; }
-    if (cityMap == MAP_NEWYORK && (B->kind == BLD_TOWER || B->kind == BLD_APARTMENT || B->kind == BLD_SHOP)) { build_ny_building(m, B); return; }
+    const RegionInfo *info = &REGION_INFO[cityMap];
+    if (info->building && info->building(m, B)) return;
     bseed = B->seed;
     int city = B->kind == BLD_APARTMENT || B->kind == BLD_TOWER;
     Color wall = B->kind == BLD_HOUSE ? WALLS_HOUSE[(int)(brnd() * 6)] : WALLS_CITY[(int)(brnd() * 6)];
@@ -92,7 +94,7 @@ void build_building(MeshB *m, const Building *B) {
     Color trim = {236, 232, 224, 255};
     switch (B->kind) {
         case BLD_HOUSE: wmat = mr < 0.42f ? WALL_BRICK : mr < 0.72f ? WALL_SIDING : WALL_STUCCO; break;
-        case BLD_SHOP: wmat = cityMap == MAP_AIRPORT || mr < 0.55f ? WALL_BRICK : WALL_STUCCO; if (cityMap == MAP_AIRPORT) brick = BRICKS[0]; break;
+        case BLD_SHOP: wmat = info->airfield_shops || mr < 0.55f ? WALL_BRICK : WALL_STUCCO; if (info->airfield_shops) brick = BRICKS[0]; break;
         case BLD_APARTMENT: wmat = mr < 0.6f ? WALL_BRICK : WALL_CONCRETE; break;
         case BLD_TOWER: wmat = WALL_CONCRETE; break;
         case BLD_WAREHOUSE: wmat = mr < 0.3f ? WALL_BRICK : WALL_METAL; rmat = WALL_METAL; break;
@@ -144,7 +146,7 @@ void build_building(MeshB *m, const Building *B) {
             }
         } break;
         case BLD_SHOP:
-            if (front && cityMap == MAP_AIRPORT) {  // the airfield fire station: a row of red appliance doors
+            if (front && info->airfield_shops) {  // the airfield fire station: a row of red appliance doors
                 int nb = (int)((len - 2.0f) / 5.2f);
                 float sp = (len - 2.0f) / nb;
                 for (int i = 0; i < nb; i++) {

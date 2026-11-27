@@ -3,18 +3,11 @@
 #include "ui/hud.h"
 #include "game/world_flow.h"
 #include "game/dev_hooks.h"
+#include "regions/region_info.h"
 
 // The splash (logo over a picture, two seconds) and the map menu. The pictures are frames from the
 // game itself, kept in assets/; a missing file just leaves a plain backdrop.
 static Texture2D feSplash, feMap[MAP_COUNT];
-static const char *MAP_TITLE[MAP_COUNT] = {"THE TOWN", "NEW YORK CITY", "THE AIRPORT", "LAGUARDIA"};
-static const char *MAP_BLURB[MAP_COUNT] = {
-    "Where it all starts. A small town at a crossroads, forest on the hills, and the proving ground: launch ramp, washboard and crash wall.",
-    "Midtown at full height. Eleven avenues and nine streets of towers, the screens of Times Square, yellow cabs and steaming manholes.",
-    "A bayside airfield with a runway out on a causeway. Fly the airliner or the helicopter, with kilometres of sky in every direction.",
-    "After LaGuardia: two runways crossing by the water, out on piers into the bay, glass concourses full of airliners, and Queens.",
-};
-static const char *MAP_TAGS[MAP_COUNT][3] = {{"PROVING GROUND", "TOWN", "HILLS"}, {"TIMES SQUARE", "290 BUILDINGS", "TRAFFIC"}, {"AIRLINER", "HELICOPTER", "THE BAY"}, {"TWO RUNWAYS", "GATES", "QUEENS"}};
 static const char *FE_COPYRIGHT = "2026 J&J STUDIO";
 
 static Texture2D fe_load(const char *name) {
@@ -33,9 +26,8 @@ static Texture2D fe_load(const char *name) {
     return (Texture2D){0};
 }
 void fe_init(void) {
-    const char *files[MAP_COUNT] = {"map_town.png", "map_newyork.png", "map_airport.png", "map_lga.png"};
     feSplash = fe_load("splash.png");
-    for (int i = 0; i < MAP_COUNT; i++) feMap[i] = fe_load(files[i]);
+    for (int i = 0; i < MAP_COUNT; i++) feMap[i] = fe_load(REGION_INFO[i].card);
 }
 // Fill a rectangle with a picture, cropping whatever doesn't fit. zoom > 1 pushes in on the centre.
 static void fe_cover(Texture2D t, Rectangle d, float zoom, Color tint) {
@@ -134,7 +126,7 @@ void fe_loading(int map) {
     ClearBackground(BLACK);
     fe_cover(feMap[map], (Rectangle){0, 0, sw, sh}, 1.0f, (Color){255, 255, 255, 110});
     DrawRectangleGradientV(0, (int)(sh * 0.4f), (int)sw, (int)(sh * 0.6f) + 1, (Color){0, 0, 0, 0}, (Color){0, 0, 0, 230});
-    txt(MAP_TITLE[map], 70 * u, sh - 170 * u, 84 * u, WHITE);
+    txt(REGION_INFO[map].title, 70 * u, sh - 170 * u, 84 * u, WHITE);
     slash(70 * u, sh - 84 * u, 120 * u, 6 * u, HUD_ORANGE);
     txt("LOADING", 70 * u, sh - 66 * u, 24 * u, HUD_DIM);
     EndDrawing();
@@ -192,14 +184,14 @@ int fe_pick_map(int sel, int cancel) {
             DrawRectangleGradientV((int)x, (int)(y + ih * 0.6f), (int)cw, (int)(ih * 0.4f) + 1, (Color){16, 19, 26, 0}, fe_a((Color){16, 19, 26, 255}, a));
             txt(TextFormat("%d", i + 1), x + 18 * u, y + 12 * u, 30 * u, fe_a(f > 0.5f ? HUD_ORANGE : (Color){255, 255, 255, 190}, a));
             float ty = y + ih + 4 * u;
-            txt(MAP_TITLE[i], x + 22 * u, ty, ts, fe_a(WHITE, a));
+            txt(REGION_INFO[i].title, x + 22 * u, ty, ts, fe_a(WHITE, a));
             slash(x + 22 * u, ty + ts + 4 * u, 60 * u + 60 * u * f, 4 * u, fe_a(HUD_ORANGE, a * (0.35f + 0.65f * f)));
-            fe_wrap(MAP_BLURB[i], x + 22 * u, ty + ts + 22 * u, cw - 44 * u, fminf(19.5f * u, cw * 0.048f), fe_a((Color){206, 211, 220, 255}, a));
+            fe_wrap(REGION_INFO[i].blurb, x + 22 * u, ty + ts + 22 * u, cw - 44 * u, fminf(19.5f * u, cw * 0.048f), fe_a((Color){206, 211, 220, 255}, a));
             Color tc = fe_a(f > 0.5f ? HUD_ORANGE : HUD_DIM, a);
             for (int k = 0, tx = (int)(x + 22 * u); k < 3; k++) {
                 if (k) { DrawCircle(tx + (int)(8 * u), (int)(y + ch - 26 * u), 2.2f * u, tc); tx += (int)(17 * u); }
-                txt(MAP_TAGS[i][k], (float)tx, y + ch - 34 * u, fminf(15.5f * u, cw * 0.037f), tc);
-                tx += (int)txtw(MAP_TAGS[i][k], fminf(15.5f * u, cw * 0.037f));
+                txt(REGION_INFO[i].tags[k], (float)tx, y + ch - 34 * u, fminf(15.5f * u, cw * 0.037f), tc);
+                tx += (int)txtw(REGION_INFO[i].tags[k], fminf(15.5f * u, cw * 0.037f));
             }
             Color line = f > 0.5f ? HUD_ORANGE : (Color){255, 255, 255, 36};
             DrawRectangleLinesEx((Rectangle){x, y, cw, ch}, f > 0.5f ? 3 * u : 1, fe_a(line, a));

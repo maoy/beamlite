@@ -2,6 +2,7 @@
 #include "maps/build.h"
 #include "maps/regions.h"
 #include "maps/roads.h"
+#include "maps/region_def.h"
 
 unsigned rng_state;
 float frnd(void) { rng_state = rng_state * 1664525u + 1013904223u; return (rng_state >> 8) / 16777216.0f; }
@@ -17,9 +18,8 @@ static int add_box_w(World *w, V3 mn, V3 mx) {
 }
 int add_box(World *w, V3 mn, V3 mx) { return add_box_w(w, v3(mn.x + g_ox, mn.y, mn.z + g_oz), v3(mx.x + g_ox, mx.y, mx.z + g_oz)); }
 
-// Is a map's own ground here free of its roads, keep-clear zones and Broadway? (rect in the map's frame)
-static int map_rect_free(int map, const Rect *r, float rm) {
-    const MapRoads *M = &MAPROADS[map];
+// Is a region's own ground here free of its roads, keep-clear zones and Broadway? (rect in the map's frame)
+static int map_rect_free(const MapRoads *M, const Rect *r, float rm) {
     for (int i = 0; i < M->nroads; i++) if (rect_overlap(r, &M->roads[i], rm)) return 0;
     for (int i = 0; i < M->nareas; i++) if (rect_overlap(r, &M->areas[i].r, rm)) return 0;
     for (int i = 0; i < M->nstreets; i++) if (rect_overlap(r, &M->streets[i], rm)) return 0;
@@ -39,7 +39,7 @@ int area_free(const World *w, Rect r, float margin) {
     float rm = fminf(margin, 1.0f);             // kerb clearance is smaller than the spacing between things
     if (g_reg >= 0) {                           // inside the region's own square
         const Region *R = &REGIONS[g_reg];
-        float lim = R->map == MAP_LGA ? 0.0f : 290.0f;
+        float lim = R->def->scenery_limit;
         if (lim > 0 && (fabsf(r.x0) > lim || fabsf(r.x1) > lim || fabsf(r.z0) > lim || fabsf(r.z1) > lim)) return 0;
         if (r.x0 < R->x0 + 10 || r.x1 > R->x1 - 10 || r.z0 < R->z0 + 10 || r.z1 > R->z1 - 10) return 0;
     }
@@ -48,7 +48,7 @@ int area_free(const World *w, Rect r, float margin) {
     for (int g = 0; g < NREGIONS; g++) {
         const Region *R = &REGIONS[g];
         Rect lr = {wr.x0 - R->ox, wr.x1 - R->ox, wr.z0 - R->oz, wr.z1 - R->oz}, ext = {R->x0, R->x1, R->z0, R->z1};
-        if (rect_overlap(&lr, &ext, 20.0f) && !map_rect_free(R->map, &lr, rm)) return 0;
+        if (rect_overlap(&lr, &ext, 20.0f) && !map_rect_free(&R->def->roads, &lr, rm)) return 0;
     }
     for (int i = g_reg >= 0 ? g_box0 : 0; i < w->nbox; i++) {
         Rect b = {w->box[i].mn.x, w->box[i].mx.x, w->box[i].mn.z, w->box[i].mx.z};

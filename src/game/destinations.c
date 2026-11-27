@@ -23,7 +23,6 @@ const Dest DESTS[] = {
     {"LAGUARDIA  -  RUNWAY 4/22 PIER", REG_LGA, 615, 140, 90},
     {"THE HIGHWAY  -  OUT IN THE COUNTRY", -1, 450, -3.5f, 180},
 };
-const int MAP_START[MAP_COUNT] = {0, 2, 4, 7};      // where each card on the title menu starts you
 int startDest;                                       // R puts you back here
 V3 dest_pos(int d) {
     const Dest *D = &DESTS[d];

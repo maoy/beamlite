@@ -17,6 +17,7 @@
 #include "game/world_flow.h"
 #include "ui/frontend.h"
 #include "ui/hud.h"
+#include "regions/region_info.h"
 
 // Open the window, show the title card and map menu (scripted runs go straight in), and load the world.
 // Returns 0 if there is nothing left to do (the menu was only being photographed).
@@ -40,7 +41,7 @@ static int start_up(Game *g) {
         int m = fe_pick_map(MAP_DEFAULT, 0);
         if (hooks.menuShot) return 0;
         if (!WindowShouldClose()) fe_loading(m);
-        startDest = MAP_START[m];
+        startDest = REGION_INFO[m].start;
         load_world(&g->world, &g->nextSlot);
     }
     g->cam = (Camera3D){.up = {0, 1, 0}, .fovy = 62, .projection = CAMERA_PERSPECTIVE};
