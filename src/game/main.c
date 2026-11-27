@@ -58,6 +58,7 @@ static void frame(Game *g) {
     g->hel = w->heli >= 0 ? &w->air[w->heli] : NULL;
     if ((player.flying == 1 && !g->air) || (player.flying == 2 && !g->hel)) player.flying = 0;
 
+    hooks_keys();
     input_keys(g);
     input_controls(g);
     simulate_frame(g);

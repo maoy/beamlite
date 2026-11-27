@@ -60,8 +60,8 @@ airport's coastline shapes in `sim/coast.h`. The title menu lays out one card pe
 
 `make test` for the headless tests. For changes that should not alter behaviour, run
 `tools/check.sh save` first and `tools/check.sh` after: it compares test output, the printed results
-of 20 scripted runs, and their screenshots. It opens game windows for several minutes. It does not
-press keys, so try the controls by hand after touching `game/input.c`.
+of 23 scripted runs, and their screenshots. It opens game windows for several minutes. Three of the
+runs press keys (`BEAMLITE_KEYS`); the mouse is not scripted.
 
 The `BEAMLITE_*` environment switches that script those runs are all read in `game/dev_hooks.c`
 (except `BEAMLITE_SERIAL`, in `sim/step.c`, which turns off parallel physics).

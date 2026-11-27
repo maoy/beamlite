@@ -102,6 +102,21 @@ void prof_mark(int phase) {
     pt = now;
 }
 
+// BEAMLITE_KEYS=<frame>:<key>[:<frames held>],...: scripted key presses (raylib key codes).
+void hooks_keys(void) {
+    const char *q = hooks.prof ? getenv("BEAMLITE_KEYS") : NULL;
+    int fr = prof_frames[0] + prof_frames[1];
+    while (q && *q) {
+        int at = 0, key = 0, held = 1;
+        if (sscanf(q, "%d:%d:%d", &at, &key, &held) >= 2) {
+            if (fr == at) PlayAutomationEvent((AutomationEvent){0, 2, {key}});              // 2: key down
+            if (fr == at + held) PlayAutomationEvent((AutomationEvent){0, 1, {key}});       // 1: key up
+        }
+        q = strchr(q, ',');
+        if (q) q++;
+    }
+}
+
 void hooks_siren(Car *pc) {
     if (hooks.prof && getenv("BEAMLITE_SIREN")) pc->siren = pc->type == VEH_POLICE && !pc->exploded;   // scripted runs: siren on
 }

@@ -19,6 +19,7 @@ unsigned hooks_window_flags(void);      // vsync is off in scripted runs
 void hooks_start(Game *g);              // set up the scripted scene once the world is loaded
 int hooks_frame_begin(void);            // 0 when a scripted run is over
 void prof_mark(int phase);              // charge the time since the last mark to a profiler phase
+void hooks_keys(void);                  // press this frame's scripted keys
 void hooks_siren(Car *pc);
 void hooks_fkey(int *pressed);
 void hooks_car_controls(Controls *ctl);
