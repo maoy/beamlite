@@ -10,8 +10,6 @@ float lth(float x, float z) { return terrain_height(x + rgX, z + rgZ); }
 int lroad(float x, float z) { return road_at(x + rgX, z + rgZ); }
 float lsea(float x, float z) { return sea_dist(x + rgX, z + rgZ); }
 void region_frame(int r) { if (r < 0) { rgX = rgZ = 0; return; } rgX = region_get(r)->ox; rgZ = region_get(r)->oz; }
-int mbFlat;                 // when set, mb_tri skips lighting (glowing surfaces)
-int mbStyle;                // when set, goes in the vertex alpha: a facade style for the city shader
 
 void mb_push(MeshB *m, V3 p, Color c) {
     if (m->n == m->cap) {
@@ -20,7 +18,7 @@ void mb_push(MeshB *m, V3 p, Color c) {
         m->c = MemRealloc(m->c, m->cap * 4);
     }
     m->v[m->n * 3] = p.x + rgX; m->v[m->n * 3 + 1] = p.y; m->v[m->n * 3 + 2] = p.z + rgZ;
-    m->c[m->n * 4] = c.r; m->c[m->n * 4 + 1] = c.g; m->c[m->n * 4 + 2] = c.b; m->c[m->n * 4 + 3] = mbStyle ? mbStyle : 255;
+    m->c[m->n * 4] = c.r; m->c[m->n * 4 + 1] = c.g; m->c[m->n * 4 + 2] = c.b; m->c[m->n * 4 + 3] = m->style ? m->style : 255;
     m->n++;
 }
 
@@ -29,8 +27,8 @@ void mb_tri(MeshB *m, V3 a, V3 b, V3 c, Color col, V3 ref) {
     V3 n = vnorm(vcross(vsub(b, a), vsub(c, a)));
     V3 ctr = vscale(vadd(vadd(a, b), c), 1.0f / 3.0f);
     if (vdot(n, vsub(ctr, ref)) < 0) { V3 t = b; b = c; c = t; n = vscale(n, -1); }
-    if (!mbFlat && snowCover > 0) col = snow_over(col, snowCover * 0.9f * smoothk(0.40f, 0.80f, n.y));
-    Color s = mbFlat ? col : lit(col, n, 1.08f);
+    if (!m->flat && snowCover > 0) col = snow_over(col, snowCover * 0.9f * smoothk(0.40f, 0.80f, n.y));
+    Color s = m->flat ? col : lit(col, n, 1.08f);
     s.a = 255;
     mb_push(m, a, s); mb_push(m, b, s); mb_push(m, c, s);
 }
@@ -50,6 +48,6 @@ Model mb_model(MeshB *m) {
     memcpy(mesh.colors, m->c, m->n * 4);
     UploadMesh(&mesh, false);
     MemFree(m->v); MemFree(m->c);
-    memset(m, 0, sizeof *m);
+    m->v = NULL; m->c = NULL; m->n = m->cap = 0;
     return LoadModelFromMesh(mesh);
 }

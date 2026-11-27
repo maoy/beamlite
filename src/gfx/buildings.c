@@ -46,26 +46,23 @@ void box_shell(MeshB *m, V3 mn, V3 mx, Color wall, Color top) {
     mb_quad(m, c[0], c[2], c[3], c[1], wall, ref);   // -z
     mb_quad(m, c[2], c[6], c[7], c[3], top, ref);    // top
 }
-void box_mat(MeshB *m, V3 mn, V3 mx, Color wall, Color top, int mat) { mbStyle = mat; box_shell(m, mn, mx, wall, top); mbStyle = 0; }
+void box_mat(MeshB *m, V3 mn, V3 mx, Color wall, Color top, int mat) { m->style = mat; box_shell(m, mn, mx, wall, top); m->style = 0; }
 void facade_mat(MeshB *m, const Building *B, int s, float u, float y, float w, float h, float out, Color col, int mat) {
-    mbStyle = mat; facade_rect(m, B, s, u, y, w, h, out, col); mbStyle = 0;
+    m->style = mat; facade_rect(m, B, s, u, y, w, h, out, col); m->style = 0;
 }
 
 // A window: glass, plus a warm glowing pane if someone is home.
-static float glowK = 1.0f;                  // brightness of lit panes (shopfronts are big, so dimmer)
-Color winTrim;                       // when its alpha is set: a frame and sill in this colour round each window
-int winBars;                         // and glazing bars across the pane
 void window(MeshB *m, const Building *B, int s, float u, float y, float w, float h, float litP, Color glass) {
-    if (winTrim.a) {
-        facade_rect(m, B, s, u - 0.09f, y - 0.09f, w + 0.18f, h + 0.18f, 0.02f, winTrim);
-        facade_rect(m, B, s, u - 0.16f, y - 0.17f, w + 0.32f, 0.12f, 0.10f, winTrim);
+    if (m->trim.a) {
+        facade_rect(m, B, s, u - 0.09f, y - 0.09f, w + 0.18f, h + 0.18f, 0.02f, m->trim);
+        facade_rect(m, B, s, u - 0.16f, y - 0.17f, w + 0.32f, 0.12f, 0.10f, m->trim);
     }
     facade_mat(m, B, s, u, y, w, h, 0.04f, glass, WALL_GLASS);
-    if (winBars) {
-        facade_rect(m, B, s, u + w * 0.5f - 0.025f, y, 0.05f, h, 0.058f, winTrim);
-        facade_rect(m, B, s, u, y + h * 0.55f, w, 0.05f, 0.058f, winTrim);
+    if (m->bars) {
+        facade_rect(m, B, s, u + w * 0.5f - 0.025f, y, 0.05f, h, 0.058f, m->trim);
+        facade_rect(m, B, s, u, y + h * 0.55f, w, 0.05f, 0.058f, m->trim);
     }
-    if (brnd() < litP) { mbFlat = 1; facade_rect(&GLOW, B, s, u + 0.06f, y + 0.06f, w - 0.12f, h - 0.12f, 0.05f, scale_col(WARM, glowK * (0.75f + 0.25f * brnd()))); mbFlat = 0; }
+    if (brnd() < litP) { facade_rect(&GLOW, B, s, u + 0.06f, y + 0.06f, w - 0.12f, h - 0.12f, 0.05f, scale_col(WARM, (m->paneGlow > 0 ? m->paneGlow : 1.0f) * (0.75f + 0.25f * brnd()))); }
 }
 
 void build_building(MeshB *m, const Building *B) {
@@ -102,8 +99,8 @@ void build_building(MeshB *m, const Building *B) {
     }
     if (wmat == WALL_BRICK) { wall = brick; trim = (Color){212, 206, 194, 255}; }
     int homes = B->kind == BLD_HOUSE || B->kind == BLD_APARTMENT;
-    winTrim = homes ? trim : (Color){0};
-    winBars = B->kind == BLD_HOUSE;
+    m->trim = homes ? trim : (Color){0};
+    m->bars = B->kind == BLD_HOUSE;
 
     box_mat(m, B->mn, B->mx, wall, city || B->kind == BLD_SHOP ? (Color){96, 96, 100, 255} : roof, wmat);
     if (homes || B->kind == BLD_SHOP)               // a concrete footing, down into the slope
@@ -159,7 +156,7 @@ void build_building(MeshB *m, const Building *B) {
                 }
                 facade_rect(m, B, s, 0.4f, H - 1.5f, len - 0.8f, 0.8f, 0.06f, (Color){232, 228, 220, 255});
             } else if (front) {                     // shopfront, sign band, door
-                glowK = 0.42f; window(m, B, s, 0.8f, 0.5f, len - 1.6f, 2.5f, 0.75f, glass); glowK = 1.0f;
+                m->paneGlow = 0.42f; window(m, B, s, 0.8f, 0.5f, len - 1.6f, 2.5f, 0.75f, glass); m->paneGlow = 0;
                 wall_lamp(m, B, s, len * 0.5f, 3.3f);
                 facade_rect(m, B, s, 0.4f, H - 1.4f, len - 0.8f, 0.9f, 0.06f, SIGNS[(int)(brnd() * 5)]);
                 facade_rect(m, B, s, len * 0.5f - 0.8f, 0.0f, 1.6f, 2.4f, 0.07f, frame);
@@ -178,7 +175,7 @@ void build_building(MeshB *m, const Building *B) {
             break;
         }
     }
-    winTrim = (Color){0}; winBars = 0;
+    m->trim = (Color){0}; m->bars = 0;
 
     // Roofs.
     V3 mn = B->mn, mx = B->mx;
@@ -187,22 +184,22 @@ void build_building(MeshB *m, const Building *B) {
         V3 ref = v3((mn.x + mx.x) * 0.5f, mx.y - 1.0f, (mn.z + mx.z) * 0.5f);
         if (mx.x - mn.x >= mx.z - mn.z) {
             float cz = (mn.z + mx.z) * 0.5f;
-            mbStyle = rmat;
+            m->style = rmat;
             mb_quad(m, v3(mn.x - e, wt, mn.z - e), v3(mx.x + e, wt, mn.z - e), v3(mx.x + e, rt, cz), v3(mn.x - e, rt, cz), roof, ref);
             mb_quad(m, v3(mn.x - e, wt, mx.z + e), v3(mx.x + e, wt, mx.z + e), v3(mx.x + e, rt, cz), v3(mn.x - e, rt, cz), roof, ref);
-            mbStyle = wmat;
+            m->style = wmat;
             mb_tri(m, v3(mn.x, mx.y, mn.z), v3(mn.x, mx.y, mx.z), v3(mn.x, rt, cz), wall, ref);
             mb_tri(m, v3(mx.x, mx.y, mn.z), v3(mx.x, mx.y, mx.z), v3(mx.x, rt, cz), wall, ref);
-            mbStyle = 0;
+            m->style = 0;
         } else {
             float cx = (mn.x + mx.x) * 0.5f;
-            mbStyle = rmat;
+            m->style = rmat;
             mb_quad(m, v3(mn.x - e, wt, mn.z - e), v3(mn.x - e, wt, mx.z + e), v3(cx, rt, mx.z + e), v3(cx, rt, mn.z - e), roof, ref);
             mb_quad(m, v3(mx.x + e, wt, mn.z - e), v3(mx.x + e, wt, mx.z + e), v3(cx, rt, mx.z + e), v3(cx, rt, mn.z - e), roof, ref);
-            mbStyle = wmat;
+            m->style = wmat;
             mb_tri(m, v3(mn.x, mx.y, mn.z), v3(mx.x, mx.y, mn.z), v3(cx, rt, mn.z), wall, ref);
             mb_tri(m, v3(mn.x, mx.y, mx.z), v3(mx.x, mx.y, mx.z), v3(cx, rt, mx.z), wall, ref);
-            mbStyle = 0;
+            m->style = 0;
         }
         if (B->kind == BLD_HOUSE && brnd() < 0.7f) {    // chimney
             float x = lerpf(mn.x + 1.5f, mx.x - 1.5f, brnd()), z = lerpf(mn.z + 1.5f, mx.z - 1.5f, brnd());

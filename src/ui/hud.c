@@ -4,7 +4,6 @@
 #include "gfx/env.h"
 #include "gfx/mesh.h"
 #include "game/state.h"
-#include "gfx/weather.h"
 #include "game/sound.h"
 #include "game/police.h"
 

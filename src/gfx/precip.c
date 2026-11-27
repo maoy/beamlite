@@ -3,7 +3,7 @@
 #include "core/clock.h"
 #include "core/util.h"
 #include "gfx/mesh.h"
-#include "gfx/weather.h"
+#include "gfx/env.h"
 
 #define MAX_DROPS 2600
 static V3 drops[MAX_DROPS];

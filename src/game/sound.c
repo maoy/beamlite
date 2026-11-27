@@ -3,7 +3,7 @@
 #include "core/util.h"
 #include "gfx/mesh.h"
 #include "game/state.h"
-#include "gfx/weather.h"
+#include "gfx/env.h"
 #include "gfx/crash_fx.h"
 #include "game/destinations.h"
 

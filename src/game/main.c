@@ -22,7 +22,6 @@
 #include "gfx/walker_draw.h"
 #include "gfx/car_lights.h"
 #include "gfx/shards.h"
-#include "gfx/weather.h"
 #include "gfx/precip.h"
 #include "gfx/spray.h"
 #include "gfx/crash_fx.h"
@@ -441,7 +440,6 @@ int main(void) {
         refresh_tree_patches(&world);
         refresh_poles(&world);
         for (int i = 0; i < world.ncars; i++) world.cars[i].grip = weather_grip();
-        snowTracks = weather == 3;
         {
             float sdt = paused ? 0.0f : dt * (slowmo ? 0.2f : 1.0f);
             if (weather >= 2) update_rain(v3(camPos.x, camPos.y, camPos.z), sdt);

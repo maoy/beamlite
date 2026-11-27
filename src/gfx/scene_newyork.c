@@ -23,7 +23,7 @@ void build_steps(MeshB *m, const Building *B) {
         box_shell(m, v3(B->mn.x, B->mn.y, z0), v3(B->mx.x, y1, B->mx.z), red, (Color){150, 20, 24, 255});
         V3 r0 = v3(B->mn.x + 0.1f, y1 - 0.38f, z0 - 0.02f), r1 = v3(B->mx.x - 0.1f, y1 - 0.38f, z0 - 0.02f);
         V3 r2 = v3(B->mx.x - 0.1f, y1 - 0.04f, z0 - 0.02f), r3 = v3(B->mn.x + 0.1f, y1 - 0.04f, z0 - 0.02f);
-        mbFlat = 1; mb_quad(&GLOW, r0, r1, r2, r3, (Color){255, 50, 50, 255}, v3((B->mn.x + B->mx.x) * 0.5f, y1, z0 + 1)); mbFlat = 0;
+        mb_quad(&GLOW, r0, r1, r2, r3, (Color){255, 50, 50, 255}, v3((B->mn.x + B->mx.x) * 0.5f, y1, z0 + 1)); 
     }
     ground_pool(v3((B->mn.x + B->mx.x) * 0.5f, 0, B->mn.z - 3.0f), 7.0f, (Color){120, 18, 20, 255});
 }
@@ -34,10 +34,8 @@ void build_wedge(MeshB *m, const Building *B) {
     V3 c = v3((B->mn.x + B->mx.x) * 0.5f, B->mx.y, (B->mn.z + B->mx.z) * 0.5f);
     box_shell(m, v3(c.x - 0.25f, c.y, c.z - 0.25f), v3(c.x + 0.25f, c.y + 9.0f, c.z + 0.25f), (Color){120, 122, 128, 255}, (Color){120, 122, 128, 255});
     box_shell(m, v3(c.x - 1.1f, c.y + 9.0f, c.z - 1.1f), v3(c.x + 1.1f, c.y + 11.2f, c.z + 1.1f), (Color){200, 205, 215, 255}, (Color){220, 225, 235, 255});
-    mbFlat = 1;
     mb_quad(&GLOW, v3(c.x - 1.15f, c.y + 9.3f, c.z - 1.15f), v3(c.x + 1.15f, c.y + 9.3f, c.z - 1.15f),
             v3(c.x + 1.15f, c.y + 10.9f, c.z - 1.15f), v3(c.x - 1.15f, c.y + 10.9f, c.z - 1.15f), (Color){230, 240, 255, 255}, c);
-    mbFlat = 0;
 }
 // New York: crossings at every junction, lane lines and centre lines.
 void build_markings_ny(MeshB *mp) {
@@ -173,7 +171,7 @@ void build_ny_street(MeshB *m, const World *w) {
         for (int sd = -1; sd <= 1; sd += 2) {
             float px = x + sd * 0.8f, pz = z - sub[k][2] * 2.3f;
             box_shell(m, v3(px - 0.06f, g, pz - 0.06f), v3(px + 0.06f, g + 2.5f, pz + 0.06f), grn, grn);
-            mbFlat = 1; box_shell(&GLOW, v3(px - 0.17f, g + 2.5f, pz - 0.17f), v3(px + 0.17f, g + 2.84f, pz + 0.17f), sd < 0 ? (Color){90, 255, 130, 255} : (Color){255, 240, 210, 255}, (Color){255, 240, 210, 255}); mbFlat = 0;
+            box_shell(&GLOW, v3(px - 0.17f, g + 2.5f, pz - 0.17f), v3(px + 0.17f, g + 2.84f, pz + 0.17f), sd < 0 ? (Color){90, 255, 130, 255} : (Color){255, 240, 210, 255}, (Color){255, 240, 210, 255}); 
         }
     }
 }

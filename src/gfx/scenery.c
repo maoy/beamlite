@@ -33,17 +33,17 @@ static void sc_house(MeshB *m, float cx, float cz, float yaw, float w, float d, 
     V3 ctr = v3(cx, base + h * 0.5f, cz);
     for (int i = 0; i < 4; i++) {
         V3 a = q[i], b = q[(i + 1) % 4];
-        mbStyle = WALL_STUCCO; mb_quad(m, v3(a.x, base - 7, a.z), v3(b.x, base - 7, b.z), v3(b.x, top, b.z), v3(a.x, top, a.z), wall, ctr); mbStyle = 0;
+        m->style = WALL_STUCCO; mb_quad(m, v3(a.x, base - 7, a.z), v3(b.x, base - 7, b.z), v3(b.x, top, b.z), v3(a.x, top, a.z), wall, ctr); m->style = 0;
     }
     V3 r0 = v3((e[0].x + e[3].x) * 0.5f, ridge, (e[0].z + e[3].z) * 0.5f), r1 = v3((e[1].x + e[2].x) * 0.5f, ridge, (e[1].z + e[2].z) * 0.5f);
     for (int i = 0; i < 4; i++) e[i].y = top - 0.15f;
-    mbStyle = WALL_TILE;
+    m->style = WALL_TILE;
     mb_quad(m, e[0], e[1], r1, r0, roof, ctr);
     mb_quad(m, e[3], e[2], r1, r0, roof, ctr);
-    mbStyle = WALL_STUCCO;
+    m->style = WALL_STUCCO;
     mb_tri(m, v3(q[0].x, top, q[0].z), v3(q[3].x, top, q[3].z), r0, wall, ctr);
     mb_tri(m, v3(q[1].x, top, q[1].z), v3(q[2].x, top, q[2].z), r1, wall, ctr);
-    mbStyle = 0;
+    m->style = 0;
 }
 static float sc_road_dist2(float x, float z) {
     float best = 1e12f;

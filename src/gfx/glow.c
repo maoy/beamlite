@@ -6,7 +6,7 @@
 // Glowing surfaces (lit windows, lamp heads) go in GLOW; additive light pools on walls and
 // the ground go in POOL. Both are drawn only when the environment has its lights on.
 
-MeshB GLOW, POOL;
+MeshB GLOW = {.flat = 1}, POOL = {.flat = 1};
 VRange rngCity[MAX_BLD], rngGlow[MAX_BLD], rngPool[MAX_BLD], rngScreen[MAX_BLD], rngScreenPool[MAX_BLD];
 const Color WARM = {255, 196, 128, 255}, LAMP = {255, 214, 160, 255};
 
@@ -43,7 +43,7 @@ void wall_lamp(MeshB *m, const Building *B, int s, float u, float y) {
     box_shell(m, mn, mx, (Color){40, 40, 42, 255}, (Color){40, 40, 42, 255});
     // Lens on the underside.
     V3 l0 = v3(mn.x, mn.y - 0.01f, mn.z), l1 = v3(mx.x, mn.y - 0.01f, mn.z), l2 = v3(mx.x, mn.y - 0.01f, mx.z), l3 = v3(mn.x, mn.y - 0.01f, mx.z);
-    mbFlat = 1; mb_quad(&GLOW, l0, l1, l2, l3, LAMP, v3(0, 1e4f, 0)); mbFlat = 0;
+    mb_quad(&GLOW, l0, l1, l2, l3, LAMP, v3(0, 1e4f, 0)); 
     // Wash down the wall.
     V3 w0 = vadd(p, vscale(n, 0.05f));
     V3 b0 = vadd(vadd(w0, vscale(a, -2.6f)), v3(0, -y, 0)), b1 = vadd(vadd(w0, vscale(a, 2.6f)), v3(0, -y, 0));

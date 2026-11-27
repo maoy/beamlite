@@ -175,8 +175,7 @@ static void mb_chunk(MeshB *m, V3 c, V3 h, float yaw, float tilt, Color col) {
 }
 static Model build_rubble(const World *w, int bi) {
     const Building *B = &w->bld[bi];
-    MeshB m = {0};
-    mbFlat = 1;
+    MeshB m = {.flat = 1};              // its colours are lit here, chunk by chunk
     float x0 = B->mn.x - 0.8f, x1 = B->mx.x + 0.8f, z0 = B->mn.z - 0.8f, z1 = B->mx.z + 0.8f;
     int nx = (int)clampf((x1 - x0) / 1.2f, 4, 48), nz = (int)clampf((z1 - z0) / 1.2f, 4, 48);
     Color dust = {138, 130, 118, 255};
@@ -207,7 +206,6 @@ static Model build_rubble(const World *w, int bi) {
         mb_chunk(&m, v3(x, RY(x, z) + h.y * 0.3f, z), h, drnd() * 6.28f, (drnd() - 0.5f) * 0.9f, col);
     }
     #undef RY
-    mbFlat = 0;
     return mb_model(&m);
 }
 

@@ -2,7 +2,7 @@
 #include "gfx/spray.h"
 #include "core/util.h"
 #include "gfx/mesh.h"
-#include "gfx/weather.h"
+#include "gfx/env.h"
 #include "gfx/precip.h"
 
 Spray spray[MAX_SPRAY];

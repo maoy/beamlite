@@ -12,13 +12,13 @@ void build_terminal(MeshB *m, const Building *B) {
     box_mat(m, B->mn, B->mx, (Color){212, 214, 218, 255}, (Color){150, 154, 160, 255}, WALL_CONCRETE);
     float H = B->mx.y - B->ground, len = B->mx.x - B->mn.x;
     Color glass = {52, 70, 90, 255};
-    winTrim = (Color){104, 110, 118, 255}; winBars = 1;     // aluminium frames
+    m->trim = (Color){104, 110, 118, 255}; m->bars = 1;     // aluminium frames
     for (int s = 2; s <= 3; s++) {                         // +z (airside) and -z (landside) faces
         int nc = (int)(len / 3.0f);
         for (int i = 0; i < nc; i++)
             for (float y = 0.6f; y + 3.4f < H - 2.0f; y += 4.2f) window(m, B, s, i * 3.0f + 0.15f, y, 2.7f, 3.4f, 0.22f, glass);
     }
-    winTrim = (Color){0}; winBars = 0;
+    m->trim = (Color){0}; m->bars = 0;
     for (int s = 0; s <= 1; s++) facade_rect(m, B, s, 2.0f, H - 3.0f, (B->mx.z - B->mn.z) - 4.0f, 1.6f, 0.04f, (Color){30, 90, 160, 255});
     float g = B->ground;
     box_shell(m, v3(B->mn.x - 2, g + 7.0f, B->mn.z - 4.5f), v3(B->mx.x + 2, g + 7.6f, B->mn.z), (Color){190, 194, 200, 255}, (Color){170, 174, 180, 255});
@@ -36,7 +36,6 @@ void build_atc(MeshB *m, const Building *B) {
     box_mat(m, v3(B->mn.x + 1, B->mn.y, B->mn.z + 1), v3(B->mx.x - 1, cabLo, B->mx.z - 1), conc, conc, WALL_CONCRETE);
     box_mat(m, v3(c.x - 6, cabLo, c.z - 6), v3(c.x + 6, cabLo + 0.8f, c.z + 6), conc, conc, WALL_CONCRETE);
     box_mat(m, v3(c.x - 5.6f, cabLo + 0.8f, c.z - 5.6f), v3(c.x + 5.6f, cabHi, c.z + 5.6f), (Color){44, 58, 72, 255}, conc, WALL_GLASS);
-    mbFlat = 1;
     for (int s = 0; s < 4; s++) {                           // lit cab glazing
         V3 n = s == 0 ? v3(1, 0, 0) : s == 1 ? v3(-1, 0, 0) : s == 2 ? v3(0, 0, 1) : v3(0, 0, -1);
         V3 a = v3(n.z, 0, -n.x);
@@ -44,10 +43,9 @@ void build_atc(MeshB *m, const Building *B) {
         V3 p0 = vadd(vsub(base, vscale(a, 5.2f)), v3(0, cabLo + 1.4f, 0)), p1 = vadd(vadd(base, vscale(a, 5.2f)), v3(0, cabLo + 1.4f, 0));
         mb_quad(&GLOW, p0, p1, vadd(p1, v3(0, cabHi - cabLo - 2.0f, 0)), vadd(p0, v3(0, cabHi - cabLo - 2.0f, 0)), (Color){170, 200, 225, 255}, c);
     }
-    mbFlat = 0;
     box_shell(m, v3(c.x - 6.5f, cabHi, c.z - 6.5f), v3(c.x + 6.5f, cabHi + 0.8f, c.z + 6.5f), (Color){90, 92, 96, 255}, (Color){90, 92, 96, 255});
     box_shell(m, v3(c.x - 0.15f, cabHi + 0.8f, c.z - 0.15f), v3(c.x + 0.15f, top + 6.0f, c.z + 0.15f), (Color){180, 40, 40, 255}, (Color){180, 40, 40, 255});
-    mbFlat = 1; box_shell(&GLOW, v3(c.x - 0.3f, top + 6.0f, c.z - 0.3f), v3(c.x + 0.3f, top + 6.6f, c.z + 0.3f), (Color){255, 40, 30, 255}, (Color){255, 40, 30, 255}); mbFlat = 0;
+    box_shell(&GLOW, v3(c.x - 0.3f, top + 6.0f, c.z - 0.3f), v3(c.x + 0.3f, top + 6.6f, c.z + 0.3f), (Color){255, 40, 30, 255}, (Color){255, 40, 30, 255}); 
     (void)g;
 }
 
@@ -59,7 +57,7 @@ void build_hangar(MeshB *m, const Building *B) {
     for (float u = 0.6f; u < len; u += 1.2f) facade_rect(m, B, 3, u, 0.0f, 0.12f, H, 0.03f, (Color){150, 154, 160, 255});   // ribs (back)
     facade_mat(m, B, 2, 1.5f, 0.0f, len - 3.0f, H * 0.82f, 0.04f, (Color){74, 78, 86, 255}, WALL_METAL);               // doors
     for (float u = 1.5f; u < len - 1.5f; u += (len - 3.0f) / 6.0f) facade_rect(m, B, 2, u, 0.0f, 0.12f, H * 0.82f, 0.05f, (Color){50, 52, 58, 255});
-    mbFlat = 1; facade_rect(&GLOW, B, 2, len * 0.5f - 2.5f, 0.0f, 5.0f, H * 0.82f - 0.2f, 0.06f, scale_col(WARM, 0.55f)); mbFlat = 0;   // doors ajar
+    facade_rect(&GLOW, B, 2, len * 0.5f - 2.5f, 0.0f, 5.0f, H * 0.82f - 0.2f, 0.06f, scale_col(WARM, 0.55f));   // doors ajar
     V3 o, a, n; float l;
     facade(B, 2, &o, &a, &n, &l);
     ground_pool(vadd(vadd(o, vscale(a, len * 0.5f)), vscale(n, 7.0f)), 9.0f, scale_col(WARM, 0.3f));
@@ -67,12 +65,12 @@ void build_hangar(MeshB *m, const Building *B) {
     float e = 0.5f, wt = B->mx.y, rt = B->mx.y + B->roof, cx = (B->mn.x + B->mx.x) * 0.5f;
     V3 ref = v3(cx, B->mx.y - 2, (B->mn.z + B->mx.z) * 0.5f);
     Color roofc = {130, 134, 140, 255};
-    mbStyle = WALL_METAL;
+    m->style = WALL_METAL;
     mb_quad(m, v3(B->mn.x - e, wt, B->mn.z - e), v3(B->mn.x - e, wt, B->mx.z + e), v3(cx, rt, B->mx.z + e), v3(cx, rt, B->mn.z - e), roofc, ref);
     mb_quad(m, v3(B->mx.x + e, wt, B->mn.z - e), v3(B->mx.x + e, wt, B->mx.z + e), v3(cx, rt, B->mx.z + e), v3(cx, rt, B->mn.z - e), roofc, ref);
     mb_tri(m, v3(B->mn.x, wt, B->mn.z), v3(B->mx.x, wt, B->mn.z), v3(cx, rt, B->mn.z), wall, ref);
     mb_tri(m, v3(B->mn.x, wt, B->mx.z), v3(B->mx.x, wt, B->mx.z), v3(cx, rt, B->mx.z), wall, ref);
-    mbStyle = 0;
+    m->style = 0;
 }
 
 // Tall apron floodlight mast.
@@ -81,9 +79,7 @@ void flood_mast(MeshB *m, float x, float z) {
     Color pole = {120, 124, 130, 255};
     box_shell(m, v3(x - 0.25f, g - 0.3f, z - 0.25f), v3(x + 0.25f, g + 20.0f, z + 0.25f), pole, pole);
     box_shell(m, v3(x - 1.6f, g + 20.0f, z - 0.5f), v3(x + 1.6f, g + 21.2f, z + 0.5f), (Color){60, 62, 66, 255}, (Color){60, 62, 66, 255});
-    mbFlat = 1;
     mb_quad(&GLOW, v3(x - 1.5f, g + 19.98f, z - 0.45f), v3(x + 1.5f, g + 19.98f, z - 0.45f), v3(x + 1.5f, g + 19.98f, z + 0.45f), v3(x - 1.5f, g + 19.98f, z + 0.45f), LAMP, v3(x, g + 30, z));
-    mbFlat = 0;
     ground_pool(v3(x, 0, z), 22.0f, scale_col(LAMP, 0.30f));
 }
 
@@ -108,12 +104,10 @@ void build_airport_extras(MeshB *m, const World *w) {
     const float nmast[6] = {-88.5f, -27, 16, 52, 123, 185};                          // north row, in the gaps
     for (int i = 0; i < 6; i++) flood_mast(m, nmast[i], AP_NAPRON_Z1 + 1.0f);
     // Helipad: edge lights (green, at night) round the touchdown circle, and a windsock.
-    mbFlat = 1;
     for (int i = 0; i < 16; i++) {
         float a = i * 0.3926991f, x = AP_HELI_X + 8.6f * cosf(a), z = AP_HELI_Z + 8.6f * sinf(a), g = lth(x, z);
         box_shell(&GLOW, v3(x - 0.15f, g + 0.03f, z - 0.15f), v3(x + 0.15f, g + 0.28f, z + 0.15f), (Color){80, 255, 120, 255}, (Color){80, 255, 120, 255});
     }
-    mbFlat = 0;
     ground_pool(v3(AP_HELI_X, 0, AP_HELI_Z), 12.0f, scale_col(LAMP, 0.18f));
     {
         float x = AP_HELI_X - AP_HELI_HALF - 2.5f, z = AP_HELI_Z + AP_HELI_HALF - 1.0f, g = lth(x, z);
@@ -138,7 +132,6 @@ void build_airport_extras(MeshB *m, const World *w) {
                 box_shell(m, v3(x - 0.75f, g + 0.95f, z0 + 1.4f), v3(x + 0.75f, g + 1.45f, z0 + 3.4f), (Color){45, 55, 68, 255}, c);
             }
     // Airfield lighting (glows at dusk): runway edges white, thresholds green, taxiway edges blue, approach bars.
-    mbFlat = 1;
     #define LIGHT(x, z, col) box_shell(&GLOW, v3((x) - 0.18f, lth(x, z) + 0.05f, (z) - 0.18f), v3((x) + 0.18f, lth(x, z) + 0.4f, (z) + 0.18f), col, col)
     for (float x = AP_RWY_X0 + 2; x <= AP_RWY_X1 - 2; x += 30) { LIGHT(x, AP_RWY_Z0 + 0.6f, ((Color){255, 250, 230, 255})); LIGHT(x, AP_RWY_Z1 - 0.6f, ((Color){255, 250, 230, 255})); }
     for (float z = AP_RWY_Z0 + 1; z <= AP_RWY_Z1 - 1; z += 2.5f) { LIGHT(AP_RWY_X0 + 0.6f, z, ((Color){60, 255, 120, 255})); LIGHT(AP_RWY_X1 - 0.6f, z, ((Color){60, 255, 120, 255})); }
@@ -146,7 +139,6 @@ void build_airport_extras(MeshB *m, const World *w) {
     for (float x = AP_RWY_X0 - 8; x > -296; x -= 9)
         for (float dz = -4; dz <= 4; dz += 2) LIGHT(x, (AP_RWY_Z0 + AP_RWY_Z1) * 0.5f + dz, ((Color){255, 250, 230, 255}));
     #undef LIGHT
-    mbFlat = 0;
 }
 
 // Runway, taxiway, apron and car-park paint.

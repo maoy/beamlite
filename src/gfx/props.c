@@ -33,7 +33,7 @@ void pole_mesh(MeshB *m, float x, float z, float dx, float dz) {
     box_shell(m, v3(hx - 0.32f, g + 6.3f, hz - 0.18f), v3(hx + 0.32f, g + 6.5f, hz + 0.18f), pole, pole);
     V3 l0 = v3(hx - 0.28f, g + 6.29f, hz - 0.14f), l1 = v3(hx + 0.28f, g + 6.29f, hz - 0.14f);
     V3 l2 = v3(hx + 0.28f, g + 6.29f, hz + 0.14f), l3 = v3(hx - 0.28f, g + 6.29f, hz + 0.14f);
-    mbFlat = 1; mb_quad(&GLOW, l0, l1, l2, l3, LAMP, v3(0, 1e4f, 0)); mbFlat = 0;
+    mb_quad(&GLOW, l0, l1, l2, l3, LAMP, v3(0, 1e4f, 0)); 
     ground_pool(v3(hx, 0, hz), 8.0f, scale_col(LAMP, 0.36f));
 }
 

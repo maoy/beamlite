@@ -12,21 +12,21 @@ void build_concourse(MeshB *m, const Building *B) {
     Color frame = {214, 216, 220, 255}, roof = {176, 180, 186, 255}, glass = {52, 70, 90, 255};
     box_mat(m, B->mn, B->mx, frame, roof, WALL_CONCRETE);
     float H = B->mx.y - B->ground, len = B->mx.z - B->mn.z, wdt = B->mx.x - B->mn.x;
-    winTrim = (Color){104, 110, 118, 255}; winBars = 1;
+    m->trim = (Color){104, 110, 118, 255}; m->bars = 1;
     for (int s = 0; s <= 1; s++) {                          // the long sides: floor-to-roof glass, bay by bay
         int nc = (int)(len / 3.2f);
         for (int i = 0; i < nc; i++) window(m, B, s, i * 3.2f + 0.2f, 0.7f, 2.8f, H - 2.4f, 0.3f, glass);
     }
     int ne = (int)(wdt / 3.2f);                              // and the far end
     for (int i = 0; i < ne; i++) window(m, B, 2, i * 3.2f + 0.3f, 0.7f, 2.8f, H - 2.4f, 0.3f, glass);
-    winTrim = (Color){0}; winBars = 0;
+    m->trim = (Color){0}; m->bars = 0;
     // Barrel roof: two shallow slopes along the length, with eaves.
     float e = 0.8f, rt = B->mx.y + 2.4f, cx = 0.5f * (B->mn.x + B->mx.x);
     V3 ref = v3(cx, B->mx.y - 2, 0.5f * (B->mn.z + B->mx.z));
-    mbStyle = WALL_METAL;
+    m->style = WALL_METAL;
     mb_quad(m, v3(B->mn.x - e, B->mx.y, B->mn.z), v3(B->mn.x - e, B->mx.y, B->mx.z + e), v3(cx, rt, B->mx.z + e), v3(cx, rt, B->mn.z), roof, ref);
     mb_quad(m, v3(B->mx.x + e, B->mx.y, B->mn.z), v3(B->mx.x + e, B->mx.y, B->mx.z + e), v3(cx, rt, B->mx.z + e), v3(cx, rt, B->mn.z), roof, ref);
-    mbStyle = 0;
+    m->style = 0;
     mb_tri(m, v3(B->mn.x - e, B->mx.y, B->mx.z + e), v3(B->mx.x + e, B->mx.y, B->mx.z + e), v3(cx, rt, B->mx.z + e), frame, ref);
 }
 
@@ -40,21 +40,21 @@ void build_rotunda(MeshB *m, const Building *B) {
     V3 ctr = v3(cx, g + 4, cz);
     #define RP(k, r, y) v3(cx + (r) * cosf(6.2831853f * (k) / N), (y), cz + (r) * sinf(6.2831853f * (k) / N))
     for (int k = 0; k < N; k++) {
-        mbStyle = WALL_BRICK;
+        m->style = WALL_BRICK;
         mb_quad(m, RP(k, R, lo), RP(k + 1, R, lo), RP(k + 1, R, top), RP(k, R, top), wall, ctr);
-        mbStyle = 0;
+        m->style = 0;
         float a0 = k + 0.22f, a1 = k + 0.78f;                // a tall window in every bay, two storeys
-        mbStyle = WALL_GLASS;
+        m->style = WALL_GLASS;
         mb_quad(m, RP(a0, R + 0.04f, g + 1.2f), RP(a1, R + 0.04f, g + 1.2f), RP(a1, R + 0.04f, top - 4.2f), RP(a0, R + 0.04f, top - 4.2f), glass, ctr);
-        mbStyle = 0;
+        m->style = 0;
         mb_quad(m, RP(k, R + 0.08f, top - 3.4f), RP(k + 1, R + 0.08f, top - 3.4f), RP(k + 1, R + 0.08f, top - 1.6f), RP(k, R + 0.08f, top - 1.6f), (k & 1) ? band : scale_col(band, 0.85f), ctr);
         mb_quad(m, RP(k, R + 0.1f, top - 1.6f), RP(k + 1, R + 0.1f, top - 1.6f), RP(k + 1, R + 0.1f, top - 1.35f), RP(k, R + 0.1f, top - 1.35f), gold, ctr);
         mb_quad(m, RP(k, R + 0.1f, top - 3.65f), RP(k + 1, R + 0.1f, top - 3.65f), RP(k + 1, R + 0.1f, top - 3.4f), RP(k, R + 0.1f, top - 3.4f), gold, ctr);
         // The upper drum and its dome.
         float r2 = R * 0.55f;
-        mbStyle = WALL_BRICK;
+        m->style = WALL_BRICK;
         mb_quad(m, RP(k, r2, top), RP(k + 1, r2, top), RP(k + 1, r2, top + 4.0f), RP(k, r2, top + 4.0f), wall, v3(cx, top + 2, cz));
-        mbStyle = 0;
+        m->style = 0;
         mb_quad(m, RP(k + 0.25f, r2 + 0.04f, top + 1.2f), RP(k + 0.75f, r2 + 0.04f, top + 1.2f), RP(k + 0.75f, r2 + 0.04f, top + 3.0f), RP(k + 0.25f, r2 + 0.04f, top + 3.0f), glass, v3(cx, top + 2, cz));
         mb_tri(m, RP(k, R, top), RP(k + 1, R, top), RP(k + 1, r2, top), roof, v3(cx, top - 5, cz));
         mb_tri(m, RP(k, R, top), RP(k + 1, r2, top), RP(k, r2, top), roof, v3(cx, top - 5, cz));
@@ -66,9 +66,7 @@ void build_rotunda(MeshB *m, const Building *B) {
     box_shell(m, v3(cx - 4.5f, g, zf - 3.0f), v3(cx + 4.5f, g + 5.2f, zf + 1.0f), wall, wall);
     box_shell(m, v3(cx - 2.2f, g, zf - 3.05f), v3(cx + 2.2f, g + 3.6f, zf - 2.9f), (Color){70, 54, 38, 255}, (Color){70, 54, 38, 255});
     box_shell(m, v3(cx - 4.7f, g + 5.2f, zf - 3.2f), v3(cx + 4.7f, g + 5.8f, zf + 1.0f), gold, gold);
-    mbFlat = 1;
     for (int sd = -1; sd <= 1; sd += 2) box_shell(&GLOW, v3(cx + sd * 3.6f - 0.25f, g + 2.6f, zf - 3.4f), v3(cx + sd * 3.6f + 0.25f, g + 3.4f, zf - 3.0f), LAMP, LAMP);
-    mbFlat = 0;
     ground_pool(v3(cx, 0, zf - 6.0f), 7.0f, scale_col(LAMP, 0.35f));
 }
 
@@ -116,7 +114,6 @@ void build_lga_extras(MeshB *m, const World *w) {
                 box_shell(m, v3(x - 0.75f, g + 0.95f, z0 + 1.4f), v3(x + 0.75f, g + 1.45f, z0 + 3.4f), (Color){45, 55, 68, 255}, c);
             }
     // Airfield lighting: runway edges white, thresholds green, taxiway edges blue, approach bars to 13.
-    mbFlat = 1;
     #define LIGHT(x, z, col) box_shell(&GLOW, v3((x) - 0.18f, lth(x, z) + 0.05f, (z) - 0.18f), v3((x) + 0.18f, lth(x, z) + 0.4f, (z) + 0.18f), col, col)
     const Color WH = {255, 250, 230, 255}, GR = {60, 255, 120, 255}, BL = {60, 110, 255, 255};
     for (float x = LG_R1_X0 + 2; x <= LG_R1_X1 - 2; x += 30) { LIGHT(x, LG_R1_Z0 + 0.6f, WH); LIGHT(x, LG_R1_Z1 - 0.6f, WH); }
@@ -128,7 +125,6 @@ void build_lga_extras(MeshB *m, const World *w) {
     for (float x = LG_R1_X0 - 8; x > LG_R1_X0 - 120; x -= 9)
         for (float dz = -4; dz <= 4; dz += 2) LIGHT(x, 0.5f * (LG_R1_Z0 + LG_R1_Z1) + dz, WH);
     #undef LIGHT
-    mbFlat = 0;
 }
 
 // A 7-segment digit read by a pilot heading north (+z) or south, at (xLeft, z) its lower-left corner.
@@ -222,7 +218,7 @@ void place_lamps_lga(MeshB *m, const World *w) {
 }
 
 static void ny_box(MeshB *m, V3 mn, V3 mx, Color wall, Color roof, int style) {
-    mbStyle = style; box_shell(m, mn, mx, wall, roof); mbStyle = 0;
+    m->style = style; box_shell(m, mn, mx, wall, roof); m->style = 0;
 }
 // A rooftop water tank: timber staves on a steel frame, conical cap.
 static void ny_tank(MeshB *m, float x, float y, float z) {
@@ -294,7 +290,7 @@ void build_ny_building(MeshB *m, const Building *B) {
             box_shell(m, v3(cx - tw * 0.12f, ry + mh, cz - td * 0.12f), v3(cx + tw * 0.12f, ry + mh + 5.0f, cz + td * 0.12f), trim, roofc);
             float sh = 14.0f + 22.0f * brnd();
             box_shell(m, v3(cx - 0.3f, ry + mh + 5.0f, cz - 0.3f), v3(cx + 0.3f, ry + mh + 5.0f + sh, cz + 0.3f), (Color){150, 152, 156, 255}, roofc);
-            mbFlat = 1; box_shell(&GLOW, v3(cx - 0.35f, ry + mh + 5.0f + sh, cz - 0.35f), v3(cx + 0.35f, ry + mh + 5.7f + sh, cz + 0.35f), (Color){255, 40, 30, 255}, (Color){255, 40, 30, 255}); mbFlat = 0;
+            box_shell(&GLOW, v3(cx - 0.35f, ry + mh + 5.0f + sh, cz - 0.35f), v3(cx + 0.35f, ry + mh + 5.7f + sh, cz + 0.35f), (Color){255, 40, 30, 255}, (Color){255, 40, 30, 255}); 
         } else if ((style == 2 || style == 3) && H < 85) ny_tank(m, tn.x + tw * 0.2f, ry, tn.z + td * 0.2f);
         else if (brnd() < 0.5f) box_shell(m, v3(tx.x - tw * 0.2f - 1.5f, ry, tx.z - td * 0.2f - 1.2f), v3(tx.x - tw * 0.2f, ry + 1.6f, tx.z - td * 0.2f), (Color){150, 152, 156, 255}, (Color){110, 112, 116, 255});
     }
