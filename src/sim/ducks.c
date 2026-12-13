@@ -69,12 +69,12 @@ void place_ducks(World *w) {
             if (road_at(x, z) || !duck_spot_ok(w, p, 1, 0, reg)) continue;
             add_duck(w, p, -1, 0); got++;
         }
-        // On flat roofs low enough to knock down with a car (anything at the airport: there is a helicopter).
+        // On low flat roofs: a good knock on the wall shakes the duck down (see step.c), or bring the building down.
         for (int t = 0, got = 0; t < 600 && got < 1 && b0 >= 0; t++) {
             int bi = b0 + (int)(dkrnd() * (b1 - b0)) % (b1 - b0);
             const Building *B = &w->bld[bi];
             if (B->roof > 0.0f || B->kind == BLD_WEDGE || B->kind == BLD_STEPS || B->kind == BLD_ROTUNDA) continue;
-            if (!airport && B->mx.y - B->ground > 22.0f) continue;
+            if (B->mx.y - B->ground > 9.0f) continue;
             if (B->mx.x - B->mn.x < 5.0f || B->mx.z - B->mn.z < 5.0f) continue;
             V3 p = v3(dkrange(B->mn.x + 1.5f, B->mx.x - 1.5f), B->mx.y, dkrange(B->mn.z + 1.5f, B->mx.z - 1.5f));
             if (!duck_spot_ok(w, p, 0, 0, reg)) continue;

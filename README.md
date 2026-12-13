@@ -120,8 +120,8 @@ Press **U** to stand them all back up.
 
 The duck hunt is optional: tick **Find the ducks!** on the start menu (or press F there) to switch it
 on; it is off by default. With it on, 40 small rubber ducks are hidden, ten in each place: tucked behind buildings, at the foot of trees, out in the
-fields and forest, and a few on low flat roofs (knock the building down and the duck comes down
-with it, or land the helicopter on the roof). By each airport, two are afloat. Get within
+fields and forest, and one per place on a low flat roof (9 m or less): drive into the building
+and the knock shakes the duck off onto the ground beside the wall you hit. By each airport, two are afloat. Get within
 a few metres of one in whatever you are driving or flying and a prompt comes up: press **Y** to
 collect it. The count shows at the top of the screen.
 

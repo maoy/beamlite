@@ -476,6 +476,39 @@ int main(int argc, char **argv) {
             CHECK(got == gi && before < 0 && after != gi, "%s: a duck should come into reach, and go once collected", map_name(m));
         }
     }
+    {   // Roof ducks: every one sits on a low roof, and driving into the building shakes it down to the ground.
+        int roofs = 0, shaken = 0, low = 0;
+        for (int i = 0; i < 40; i++) {
+            world_init(&W); W.ncars = 1;
+            if (i >= W.nduck || W.duck[i].bld < 0) continue;
+            roofs++;
+            const Building *B = &W.bld[W.duck[i].bld];
+            low += B->mx.y - B->ground <= 9.0f;
+            for (int sd = 0; sd < 4; sd++) {              // a wall with a clear run-up: from +x, -x, +z, -z
+                float cx = 0.5f * (B->mn.x + B->mx.x), cz = 0.5f * (B->mn.z + B->mx.z);
+                V3 dir = sd == 0 ? v3(-1, 0, 0) : sd == 1 ? v3(1, 0, 0) : sd == 2 ? v3(0, 0, -1) : v3(0, 0, 1);
+                V3 wall = sd == 0 ? v3(B->mx.x, 0, cz) : sd == 1 ? v3(B->mn.x, 0, cz) : sd == 2 ? v3(cx, 0, B->mx.z) : v3(cx, 0, B->mn.z);
+                V3 start = vsub(wall, vscale(dir, 14.0f));
+                int clear = 1;
+                for (float d = 1.0f; d < 13.5f && clear; d += 0.5f)
+                    for (float o = -1.2f; o <= 1.2f && clear; o += 0.6f) {
+                        V3 q = vadd(vsub(wall, vscale(dir, d)), v3(dir.z * o, 0, -dir.x * o));
+                        if (world_point_solid(&W, v3(q.x, terrain_height(q.x, q.z) + 1.0f, q.z))) clear = 0;
+                    }
+                if (!clear) continue;
+                const VehicleDef *hd = vehicle_def(VEH_HATCH);
+                car_build_vehicle(&W.cars[0], VEH_HATCH, v3(start.x, terrain_height(start.x, start.z) + hd->spawnH, start.z), -atan2f(dir.z, dir.x), v3(1, 0, 0));
+                for (int k = 0; k < W.cars[0].nn; k++) W.cars[0].n[k].v = vscale(dir, 30 / 3.6f);
+                run(2.5f, (Controls){0.3f, 0, 0, 0});
+                V3 q = W.duck[i].p;
+                if (W.duck[i].bld < 0 && fabsf(q.y - terrain_height(q.x, q.z)) < 0.05f) shaken++;
+                break;
+            }
+        }
+        printf("roof ducks: %d, on roofs of 9 m or less %d, shaken down by a 30 km/h hit %d\n", roofs, low, shaken);
+        CHECK(roofs > 0 && low == roofs, "roof ducks should only be on low roofs (%d of %d)", low, roofs);
+        CHECK(shaken == roofs, "a hit on the wall should shake every roof duck down (%d of %d)", shaken, roofs);
+    }
     {   // The generated map: buildings and trees exist and the test routes above are clear of them.
         world_init(&W);
         printf("world: %d buildings, %d trees, %d aircraft, %d ducks\n", W.nbld, W.ntree, W.nplanes, W.nduck);

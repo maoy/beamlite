@@ -64,6 +64,16 @@ static void bld_flush_hit(World *w, int bi) {
         n = an.x >= an.y && an.x >= an.z ? v3(n.x > 0 ? 1.0f : -1.0f, 0, 0) : an.z >= an.y ? v3(0, 0, n.z > 0 ? 1.0f : -1.0f) : v3(0, n.y > 0 ? 1.0f : -1.0f, 0);
         bld_event(w, (BldEvent){bi, vscale(B->hitP, 1.0f / B->hitImp), n, B->hitImp, 0});
         if (n.y == 0) B->fallDir = vscale(n, -1.0f);
+        // A duck on the roof is shaken off, onto the ground just outside the wall that was hit.
+        for (int d = 0; d < w->nduck && n.y == 0; d++) {
+            Duck *D = &w->duck[d];
+            if (D->bld != bi || D->found) continue;
+            V3 p = D->p;
+            if (n.x > 0) p.x = B->mx.x + 1.2f; else if (n.x < 0) p.x = B->mn.x - 1.2f;
+            else if (n.z > 0) p.z = B->mx.z + 1.2f; else p.z = B->mn.z - 1.2f;
+            p.y = terrain_height(p.x, p.z);
+            D->p = p; D->bld = -1;
+        }
     }
     B->hitImp = 0; B->hitP = B->hitN = v3(0, 0, 0); B->hitQuiet = 0;
 }
