@@ -166,6 +166,55 @@ static void define_semi(VehicleDef *d) {
 // 1.78 m tall, 3.03 m wheelbase, 2.25 t, 400 hp through all four wheels. Upright nose and tailgate,
 // a long flat roof (the light bar sits on it; the renderer draws that and the push bar), and a
 // third side window behind the rear doors. Heights are above the floor underside, ~0.22 m up.
+// ---- Airfield fuel truck: a cab-over rigid tanker. 7.4 m long, 2.45 m wide, 3.45 m tall, 4.6 m
+// wheelbase, 13 t loaded, dual tyres at the back. A flat-fronted cab with a raked screen, then the
+// tank: its rings make a rounded octagon, so it is part of the body (it dents and it collides). The
+// renderer paints the cab red and adds the bumper, beacon, ladder, hose reels and stripes. Stopped
+// beside the airliner or the helicopter, it refuels them (E).
+static void define_fueltruck(VehicleDef *d) {
+    // x, floor, sill, belt, top, roof-edge half-width, width scale, arch, bulkhead, seam, top glass, side glass
+    static const Station S[] = {
+        { 3.20f, 0.10f, 0.45f, 1.40f, 1.62f, 0.95f, 0.96f, 0, 1, 0, -1, -1},   //  0 front: bumper line, grille
+        { 3.14f, 0.02f, 0.40f, 1.50f, 1.72f, 0.97f, 1.00f, 0, 0, 0,  0, -1},   //  1 windscreen base
+        { 2.92f, 0.00f, 0.40f, 1.55f, 2.62f, 0.98f, 1.00f, 0, 0, 1, -1,  1},   //  2 windscreen top, door front
+        { 2.50f, 0.00f, 0.40f, 1.56f, 2.66f, 0.98f, 1.00f, 0, 1, 0, -1,  1},   //  3 front axle
+        { 2.00f, 0.00f, 0.40f, 1.56f, 2.66f, 0.98f, 1.00f, 0, 0, 1, -1, -1},   //  4 door rear
+        { 1.50f, 0.00f, 0.40f, 1.56f, 2.66f, 0.98f, 1.00f, 0, 1, 0, -1, -1},   //  5 cab rear
+        { 1.32f, 0.00f, 0.30f, 0.50f, 0.56f, 0.45f, 0.40f, 0, 0, 0, -2, -1},   //  6 the frame between cab and tank
+        { 1.12f, 0.00f, 0.62f, 1.70f, 2.40f, 0.72f, 0.96f, 0, 1, 0, -1, -1},   //  7 tank front head
+        { 0.30f, 0.00f, 0.62f, 1.75f, 2.45f, 0.74f, 0.98f, 0, 0, 0, -1, -1},   //  8
+        {-0.80f, 0.00f, 0.62f, 1.75f, 2.45f, 0.74f, 0.98f, 0, 1, 0, -1, -1},   //  9 baffle
+        {-1.90f, 0.00f, 0.62f, 1.75f, 2.45f, 0.74f, 0.98f, 0, 0, 0, -1, -1},   // 10
+        {-2.10f, 0.00f, 0.62f, 1.75f, 2.45f, 0.74f, 0.98f, 0, 1, 0, -1, -1},   // 11 rear axle
+        {-3.30f, 0.00f, 0.62f, 1.75f, 2.45f, 0.74f, 0.98f, 0, 0, 0, -1, -1},   // 12
+        {-4.10f, 0.10f, 0.62f, 1.70f, 2.40f, 0.72f, 0.96f, 0, 1, 0, -1, -1},   // 13 tank rear head
+        {-4.22f, 0.12f, 0.40f, 0.60f, 0.70f, 0.70f, 0.90f, 0, 1, 0, -1, -1},   // 14 rear cabinet (hose reels)
+    };
+    d->nr = (int)(sizeof S / sizeof S[0]);
+    for (int r = 0; r < d->nr; r++) d->st[r] = S[r];
+    d->name = "AIRFIELD FUEL TRUCK";
+    d->blurb = "13 t  |  18,000 L of jet fuel  |  refuels aircraft: E";
+    d->floorHalf = 0.55f; d->sillHalf = 1.20f; d->beltHalf = 1.20f;
+    d->axleF = 3; d->axleR = 11; d->doorR0 = 2; d->doorR1 = 4; d->dashRing = 1; d->bRing = 4;
+    d->wheelWR = 0.62f; d->trackHalfR = 0.91f;
+    d->mass = 13000.0f;
+    d->batW = 4.0f; d->batX0 = -4.0f; d->batX1 = 1.1f;       // the load: jet fuel along the tank
+    d->engW = 2.0f; d->engX0 = 1.6f; d->engX1 = 3.0f;        // diesel under the cab
+    d->crumpleF = 2.90f; d->crumpleR = -3.90f; d->cabinX0 = 1.50f; d->cabinX1 = 2.95f;
+    d->kScale = 2.4f; d->yScale = 1.0f;
+    d->wheelR = 0.52f; d->wheelW = 0.30f; d->trackHalf = 1.02f;
+    d->suspRest = 0.05f; d->suspTravel = 0.20f; d->ks = 260000.0f; d->cs = 17000.0f; d->kbump = 1800000.0f;
+    d->brakeMax = 11000.0f; d->engineF = 30000.0f; d->enginePower = 240000.0f; d->reverseF = 13000.0f; d->driveFront = 0.0f;
+    d->rearSteer = 0.0f; d->maxLock = 0.62f; d->cdA = 4.2f;
+    d->spawnH = 0.56f;
+    d->seat = v3(2.45f, 2.05f, -0.52f); d->dashX = 2.95f; d->dashY = 1.62f; d->rearSeatX = 1.8f;
+    d->npanels = 3; d->hasTailgate = 0; d->lightStyle = 1;
+    d->smooth = 0; d->wheelStyle = 2; d->mirrorRing = -1; d->spoilerRing = -1;
+    d->noEdges = 1;
+    d->tankSecs = 540.0f;
+    d->paint = v3(0.90f, 0.90f, 0.88f);                       // white tank (the cab is painted red)
+}
+
 static void define_police(VehicleDef *d) {
     // x, floor, sill, belt, top, roof-edge half-width, width scale, arch, bulkhead, seam, top glass, side glass
     static const Station S[] = {
@@ -217,7 +266,8 @@ static void define_police(VehicleDef *d) {
 const VehicleDef *vehicle_def(int type) {
     if (!defsReady) {
         define_pickup(&DEFS[VEH_PICKUP]); define_hatch(&DEFS[VEH_HATCH]); define_semi(&DEFS[VEH_SEMI]); define_police(&DEFS[VEH_POLICE]);
-        DEFS[VEH_PICKUP].axleR2 = DEFS[VEH_HATCH].axleR2 = DEFS[VEH_POLICE].axleR2 = -1;
+        define_fueltruck(&DEFS[VEH_FUELTRUCK]);
+        DEFS[VEH_PICKUP].axleR2 = DEFS[VEH_HATCH].axleR2 = DEFS[VEH_POLICE].axleR2 = DEFS[VEH_FUELTRUCK].axleR2 = -1;
         defsReady = 1;
     }
     return &DEFS[type < 0 || type >= VEH_COUNT ? 0 : type];

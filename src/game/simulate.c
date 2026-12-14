@@ -78,11 +78,54 @@ static void physics_and_damage(Game *g) {
 }
 
 // Fuel: warnings as it runs low and out, and filling up (or charging) at a station's pump with E.
+// The fuel truck, stopped beside the airliner or the helicopter on the ground, refuels it with E.
+static int truck_refuel(Game *g) {
+    static int pumping;
+    Car *pc = &g->world.cars[0];
+    if (pc->type != VEH_FUELTRUCK || vlen(pc->vel) > 1.0f) { pumping = 0; return 0; }
+    Airframe *best = NULL; float bd = 15.0f;                 // the hose reaches 15 m
+    const int ids[2] = {g->world.flyable, g->world.heli};
+    for (int k = 0; k < 2; k++) {
+        if (ids[k] < 0) continue;
+        Airframe *A = &g->world.air[ids[k]];
+        if (A->c.exploded || A->pilot || !(A->onGround || A->asleep)) continue;     // (a parked one is asleep: on the ground)
+        float dx = fmaxf(fmaxf(A->c.bmin.x - pc->pos.x, pc->pos.x - A->c.bmax.x), 0), dz = fmaxf(fmaxf(A->c.bmin.z - pc->pos.z, pc->pos.z - A->c.bmax.z), 0);
+        float d = sqrtf(dx * dx + dz * dz);
+        if (d < bd) { bd = d; best = A; }
+    }
+    if (!best) { pumping = 0; return 0; }
+    const char *what = best->kind == AC_HELI ? "THE HELICOPTER" : "THE AIRLINER";
+    if (best->fuel >= 0.999f) { snprintf(fuelPrompt, sizeof fuelPrompt, "%s IS FULL", what); pumping = 0; return 1; }
+    if (pc->ctl.throttle != 0.0f) pumping = 0;
+    if (!pumping) {
+        snprintf(fuelPrompt, sizeof fuelPrompt, "[E]  REFUEL %s   %.0f%%", what, 100 * best->fuel);
+        if (IsKeyPressed(KEY_E) && !pickerOpen) pumping = 1;
+        return 1;
+    }
+    if (!g->paused) best->fuel = fminf(1.0f, best->fuel + g->dt * (g->slowmo ? 0.2f : 1.0f) * (best->kind == AC_HELI ? 0.12f : 0.06f));
+    snprintf(fuelPrompt, sizeof fuelPrompt, "REFUELLING %s   %.0f%%", what, 100 * best->fuel);
+    if (best->fuel >= 1.0f) { pumping = 0; hud_toast(best->kind == AC_HELI ? "HELICOPTER REFUELLED" : "AIRLINER REFUELLED"); audio_play_ui(SND_CHIME, 0.6f); }
+    return 1;
+}
+
+// While flying: warnings as the tanks run low, and when the engines stop.
+static void flight_fuel(Game *g) {
+    static int warnedLow, warnedOut;
+    if (!player.flying || !g->ap) return;
+    const Airframe *A = g->ap;
+    if (A->fuel < 0.12f && !warnedLow) { hud_toast("LOW FUEL: LAND NEAR THE FUEL TRUCK"); warnedLow = 1; }
+    if (A->fuel <= 0.0f && !warnedOut) { hud_toast(A->kind == AC_HELI ? "OUT OF FUEL: ENGINE OUT" : "OUT OF FUEL: ENGINES OUT"); warnedOut = 1; }
+    if (A->fuel > 0.2f) warnedLow = 0;
+    if (A->fuel > 0.05f) warnedOut = 0;
+}
+
 static void fuel_stop(Game *g) {
     static int filling, warnedLow, warnedOut;
     Car *pc = &g->world.cars[0];
     fuelPrompt[0] = 0;
+    flight_fuel(g);
     if (player.flying || player.onFoot || !pc->active || pc->exploded) { filling = 0; return; }
+    if (truck_refuel(g)) { filling = 0; return; }
     int ev = pc->def->electric;
     if (pc->fuel < 0.15f && !warnedLow) { hud_toast(ev ? "BATTERY LOW: FIND A CHARGER" : "LOW FUEL: FIND A FILLING STATION"); warnedLow = 1; }
     if (pc->fuel <= 0.0f && !warnedOut) { hud_toast(ev ? "BATTERY FLAT" : "OUT OF FUEL"); warnedOut = 1; }

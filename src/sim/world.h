@@ -100,6 +100,7 @@ typedef struct {
     float airspeed, aoa, agl;   // m/s, wing angle of attack (rad), height of the wheels above the ground
     int onGround, stall;
     int wrecked;                // too broken to fly: engines and controls are dead, the wings no longer lift
+    float fuel;                 // what is left in the tanks, 0..1: the engines burn it, and stop when it is gone
     int nbroken;                // snapped beams (updated as it breaks up)
     // ---- helicopter (kind AC_HELI; see sim/heli.c). thr is the collective lever, pitch/roll the cyclic, yaw the pedals.
     int kind;                   // AC_*

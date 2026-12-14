@@ -34,6 +34,7 @@ void heli_build(Airframe *A, V3 at, V3 tail, unsigned seed) {
     memset(A, 0, sizeof *A);
     memset(ADJ, 0, sizeof ADJ);
     c->active = 1; c->grip = 1.0f;
+    A->fuel = 1.0f;
     A->seed = seed; A->kind = AC_HELI; A->strikeT = -1;
     V3 fw = vscale(vnorm(tail), -1.0f), up = v3(0, 1, 0), rt = vcross(fw, up);   // heli-local x forward, y up, z right
     #define HP(x, y, z) vadd(at, vadd(vadd(vscale(fw, (x)), vscale(up, (y))), vscale(rt, (z))))
@@ -258,7 +259,8 @@ void heli_aero(World *w, Airframe *A, float h) {
         if (q.y < fmaxf(terrain_height(q.x, q.z), sea_dist(q.x, q.z) > 0.0f ? AP_SEA_Y : -1e9f) + 0.12f) A->onGround = 1;   // (or afloat)
     }
     // Engine: spools the rotor up while someone is flying it (or while it is still in the air), down otherwise.
-    int engine = !A->wrecked && (A->pilot || !A->onGround);
+    int engine = !A->wrecked && A->fuel > 0.0f && (A->pilot || !A->onGround);
+    if (engine) A->fuel = fmaxf(0.0f, A->fuel - (0.35f + 0.65f * A->thr) * h / 720.0f);   // 12 minutes at full collective
     float want = engine && !A->rotorBroken ? 1.0f : 0.0f;
     A->rpm += clampf(want - A->rpm, -(A->rotorBroken ? 0.9f : 0.08f) * h, 0.16f * h);
     A->rotorAngle = fmodf(A->rotorAngle + A->rpm * 6.2831853f * 6.6f * h, 6.2831853f);

@@ -131,6 +131,30 @@ int police_flash(const Car *c, int side) {       // which half is lit now: two q
     double ph = fmod(game_time() * 2.4, 1.0);
     return (ph < 0.5) == (side == 0) && fmod(ph * 8.0, 1.0) < 0.6;
 }
+// The fuel truck's fittings: bumper, mirrors, an amber beacon, red stripes along the tank, handrails
+// on top, a ladder and hazard placard at the back, and two hose reels in the rear cabinet.
+static void draw_fueltruck_parts(const Car *c) {
+    Color blk = {22, 22, 24, 255}, red = {188, 30, 28, 255}, alu = {176, 180, 186, 255}, amber = {255, 160, 30, 255};
+    lbox(c, RN(0, 0), 3.18f, 3.32f, 0.28f, 0.62f, -1.20f, 1.20f, blk, MAT_SATIN);                     // bumper
+    for (int s = -1; s <= 1; s += 2) {
+        int sill = RN(3, s < 0 ? 2 : 7);
+        lbox(c, RN(2, s < 0 ? 3 : 6), 2.92f, 2.98f, 1.55f, 1.60f, s * 1.0f, s * 1.32f, blk, MAT_SATIN);  // mirror arm
+        lbox(c, RN(2, s < 0 ? 3 : 6), 2.88f, 2.96f, 1.60f, 2.10f, s * 1.26f - 0.08f, s * 1.26f + 0.08f, blk, MAT_SATIN);
+        lbox(c, sill, 2.0f, 2.9f, 0.20f, 0.28f, s * 1.0f - 0.1f, s * 1.0f + 0.1f, alu, MAT_SATIN);    // cab step
+        for (int r = 7; r < 13; r++) {                                                              // stripes, ring by ring
+            float x0 = c->def->st[r + 1].x, x1 = c->def->st[r].x;
+            lbox(c, RN(r, s < 0 ? 2 : 7), x0, x1, 1.08f, 1.28f, s * 1.180f, s * 1.196f, red, MAT_PAINT);
+            lbox(c, RN(r, s < 0 ? 4 : 5), x0, x1, 2.58f, 2.62f, s * 0.52f - 0.02f, s * 0.52f + 0.02f, alu, MAT_SATIN);   // handrail
+            lbox(c, RN(r, s < 0 ? 4 : 5), x1 - 0.04f, x1, 2.42f, 2.62f, s * 0.52f - 0.02f, s * 0.52f + 0.02f, alu, MAT_SATIN);
+        }
+    }
+    lbox(c, RN(3, 4), 2.40f, 2.62f, 2.66f, 2.84f, -0.14f, 0.14f, amber, MAT_GLOSS);                  // beacon
+    for (int s = 0; s < 2; s++) lbox(c, RN(13, 3), -4.17f, -4.13f, 0.70f, 2.42f, -0.36f + s * 0.30f, -0.33f + s * 0.30f, alu, MAT_SATIN);   // ladder
+    for (float y = 0.9f; y < 2.4f; y += 0.3f) lbox(c, RN(13, 3), -4.17f, -4.13f, y, y + 0.04f, -0.36f, -0.03f, alu, MAT_SATIN);
+    lbox(c, RN(13, 6), -4.16f, -4.12f, 1.80f, 2.15f, 0.20f, 0.60f, (Color){240, 120, 20, 255}, MAT_PAINT);   // hazard placard
+    for (int s = -1; s <= 1; s += 2) lbox(c, RN(14, 0), -4.36f, -4.22f, 0.24f, 0.68f, s * 0.45f - 0.28f, s * 0.45f + 0.28f, blk, MAT_SATIN);   // hose reels
+}
+
 static void draw_police_parts(const Car *c) {
     Color blk = {20, 20, 22, 255};
     for (int s = 0; s < 2; s++) {
@@ -235,6 +259,11 @@ void draw_car(const Car *c, int beamView, V3 eye, int interior) {
             V3 nrm = vnorm(vcross(vsub(p[1], p[0]), vsub(p[2], p[0])));
             Color base = t->kind == SURF_GLASS ? glass : t->kind == SURF_UNDER ? under : t->kind == SURF_CHROME ? CHROME :
                          t->kind == SURF_TONNEAU ? tonneau : t->kind == SURF_TRIM ? trim : body;
+            if (c->type == VEH_FUELTRUCK && t->kind == SURF_BODY) {     // a red cab ahead of the white tank
+                int cab = 1;
+                for (int k = 0; k < 3; k++) if (t->v[k] >= c->nBody || c->rest[t->v[k]].x < 1.40f) cab = 0;
+                if (cab) base = (Color){188, 30, 28, 255};
+            }
             Color col = lit(base, nrm, 1.0f);
             if (interior && vdot(nrm, vsub(eye, p[0])) < 0) { DrawTriangle3D(RV(p[0]), RV(p[1]), RV(p[2]), INTERIOR); continue; }
             int semi = c->type == VEH_SEMI;
@@ -341,6 +370,7 @@ void draw_car(const Car *c, int beamView, V3 eye, int interior) {
 
     if (!beamView && c->type == VEH_SEMI) draw_semi_parts(c);
     if (!beamView && police) draw_police_parts(c);
+    if (!beamView && c->type == VEH_FUELTRUCK) draw_fueltruck_parts(c);
     for (int i = 0; i < c->nw; i++) draw_wheel(c, i);
 }
 

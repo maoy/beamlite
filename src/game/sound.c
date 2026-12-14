@@ -141,7 +141,7 @@ void sound_frame(World *w, Camera3D cam, int flying, const Airframe *ap, int ins
     }
     if (w->flyable >= 0) {
         const Airframe *A = &w->air[w->flyable];
-        P.jetN1 = A->wrecked ? 0.0f : A->pilot ? 0.22f + 0.78f * A->thr : A->thr > 0.02f ? 0.22f + 0.78f * A->thr : 0.0f;
+        P.jetN1 = A->wrecked || A->fuel <= 0.0f ? 0.0f : A->pilot ? 0.22f + 0.78f * A->thr : A->thr > 0.02f ? 0.22f + 0.78f * A->thr : 0.0f;
         audio_spatial(A->pos.x, A->pos.y, A->pos.z, 45.0f, &P.jetL, &P.jetR);
         if (flying == 1 && inside) P.jetL = P.jetR = 0.4f;
     }

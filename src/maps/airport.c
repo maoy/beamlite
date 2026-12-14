@@ -65,7 +65,8 @@ static float airport_grade(float lx, float lz) {
 static int airport_built_up(float x, float z) { return fabsf(x) < 268.0f && z > 6.0f && z < 275.0f; }
 
 // cabs at the departures kerb
-static const ParkedCar AIRPORT_PARKED[] = {{VEH_HATCH, -20, 47, 0, PARK_TAXI}, {VEH_HATCH, -12, 47, 0, PARK_TAXI}, {VEH_PICKUP, 60, 47, 0, 2}};
+static const ParkedCar AIRPORT_PARKED[] = {{VEH_HATCH, -20, 47, 0, PARK_TAXI}, {VEH_HATCH, -12, 47, 0, PARK_TAXI}, {VEH_PICKUP, 60, 47, 0, 2},
+                                           {VEH_FUELTRUCK, 150, 114, 3.14159265f, PARK_FACTORY}};   // the fuel truck, on the east apron by the helipad
 
 static void airport_lamps(World *w) {
     for (float x = -60; x < 104; x += 18) {                // forecourt lamps

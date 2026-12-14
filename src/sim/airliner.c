@@ -88,6 +88,8 @@ void airframe_update_frame(Airframe *A) {
     A->agl = agl;
 }
 
+#define AF_TANK_SECS 1200.0f      // the airliner's tanks last 20 minutes at full throttle
+
 void airframe_aero(Airframe *A, float h) {
     Car *c = &A->c;
     airframe_update_frame(A);
@@ -135,8 +137,10 @@ void airframe_aero(Airframe *A, float h) {
         add_force(&c->n[A->surf[i].m[0]], fl); add_force(&c->n[A->surf[i].m[1]], fl);
         add_force(&c->n[A->surf[i].m[2]], ft); add_force(&c->n[A->surf[i].m[3]], ft);
     }
-    // Engines.
-    float lapse = clampf(1.0f - V / 300.0f, 0.15f, 1.0f);
+    // Engines: they burn fuel while they run (idling sips a fifth of full power's rate), and flame out without it.
+    int running = !A->wrecked && A->fuel > 0.0f && (A->pilot || A->thr > 0.02f);
+    if (running) A->fuel = fmaxf(0.0f, A->fuel - (0.2f + 0.8f * A->thr) * h / AF_TANK_SECS);
+    float lapse = clampf(1.0f - V / 300.0f, 0.15f, 1.0f) * (A->fuel > 0.0f ? 1.0f : 0.0f);
     for (int sd = 0; sd < 2; sd++) {
         V3 dir = vnorm(vsub(af_centre(c, A->eng[sd][0], AF_EN), af_centre(c, A->eng[sd][1], AF_EN)));
         V3 f = vscale(dir, A->wrecked ? 0.0f : (0.03f + 0.97f * A->thr) * ENGINE_THRUST * lapse / (2.0f * AF_EN));
@@ -213,6 +217,7 @@ void airframe_build(Airframe *A, V3 nose, V3 tail, unsigned seed) {
     memset(A, 0, sizeof *A);
     memset(ADJ, 0, sizeof ADJ);
     c->active = 1; c->grip = 1.0f;
+    A->fuel = 1.0f;
     A->seed = seed;
     V3 up = v3(0, 1, 0), right = v3(tail.z, 0, -tail.x);
     // Heights below are a 36 m narrow-body's; the whole airframe sits AF_DROP lower on short gear.

@@ -59,6 +59,8 @@ void hooks_start(Game *g) {
         float fx, fz;                                    // BEAMLITE_FOOT_AT=<x>,<z>: somewhere else
         if (getenv("BEAMLITE_FOOT_AT") && sscanf(getenv("BEAMLITE_FOOT_AT"), "%f,%f", &fx, &fz) == 2) me_place(&g->world, v3(fx, 0, fz), 0);
     }
+    if (hooks.prof && getenv("BEAMLITE_AIR_FUEL"))           // BEAMLITE_AIR_FUEL=<0..1>: the airliner and helicopter start with this much
+        for (int i = 0; i < g->world.nplanes; i++) g->world.air[i].fuel = (float)atof(getenv("BEAMLITE_AIR_FUEL"));
     if (hooks.prof && getenv("BEAMLITE_TELEMENU")) { teleOpen = 1; teleSel = startDest; }   // scripted runs: show the teleport menu
     if (!hooks.prof || getenv("BEAMLITE_PROF_SOUND")) audio_init();        // profiling runs are silent unless asked
     if (getenv("BEAMLITE_PROF_SOUND") && !strcmp(getenv("BEAMLITE_PROF_SOUND"), "mute")) soundOff = 1;   // everything runs, nothing is heard

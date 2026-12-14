@@ -609,5 +609,28 @@ pursuit:
         for (int t = 0; t < VEH_COUNT; t++) CHECK(vehicle_def(t)->tankSecs > 120.0f, "%s: no tank", vehicle_def(t)->name);
         CHECK(vehicle_def(VEH_PICKUP)->electric, "the pickup is electric");
     }
+    {   // Aircraft fuel: the airliner burns it at full throttle and gets no thrust when dry; a dry
+        // helicopter's rotor will not spool up.
+        world_init(&W); W.ncars = 0;
+        Airframe *A = &W.air[W.flyable];
+        A->pilot = 1; A->thr = 1; A->brake = 1;
+        for (int t = 0; t < (int)(10 * SIM_HZ); t++) world_substep(&W, H);
+        float used = 1.0f - A->fuel;
+        world_init(&W); W.ncars = 0;
+        A = &W.air[W.flyable];
+        A->pilot = 1; A->thr = 1; A->fuel = 0;
+        float x0 = A->pos.x;
+        for (int t = 0; t < (int)(8 * SIM_HZ); t++) world_substep(&W, H);
+        float rolled = fabsf(A->pos.x - x0);
+        world_init(&W); W.ncars = 0;
+        Airframe *Hc = &W.air[W.heli];
+        Hc->pilot = 1; Hc->fuel = 0;
+        for (int t = 0; t < (int)(5 * SIM_HZ); t++) world_substep(&W, H);
+        printf("aircraft fuel: airliner 10 s at full throttle used %.2f%% (expected %.2f%%); dry, 8 s at full throttle it rolled %.1f m; dry helicopter rotor %.0f%%\n",
+               100 * used, 100 * 10.0f / 1200.0f, rolled, 100 * Hc->rpm);
+        CHECK(fabsf(used - 10.0f / 1200.0f) < 0.002f, "the airliner should burn fuel at full throttle (used %.4f)", used);
+        CHECK(rolled < 2.0f, "a dry airliner should get no thrust (rolled %.1f m)", rolled);
+        CHECK(Hc->rpm < 0.01f, "a dry helicopter's rotor should not spool up (%.2f)", Hc->rpm);
+    }
     return check_summary("physics");
 }

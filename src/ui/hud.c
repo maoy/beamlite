@@ -49,6 +49,17 @@ static const char *place_name(V3 p) { int r = region_at(p.x, p.z); return r < 0 
 
 char footPrompt[64];                     // "[F] GET IN ..." when something is close enough
 char fuelPrompt[64];
+// A fuel gauge in a panel: quarters marked, orange, then red and flashing as it runs out.
+static void fuel_gauge(float bx, float fy, float bw, float f, const char *label) {
+    Color fc = f > 0.25f ? HUD_ORANGE : f > 0.1f ? (Color){255, 110, 30, 255} : (Color){240, 60, 50, 255};
+    if (f < 0.1f && fmod(game_time(), 1.0) < 0.5) fc = (Color){120, 30, 26, 255};
+    hud_panel(bx, fy, bw, 40);
+    txt(label, bx + 14, fy + 11, 16, HUD_DIM);
+    float gx = bx + 92, gw = bw - 106;
+    DrawRectangle((int)gx, (int)fy + 15, (int)gw, 10, (Color){50, 52, 58, 255});
+    DrawRectangle((int)gx, (int)fy + 15, (int)(gw * fmaxf(f, 0.0f)), 10, fc);
+    for (int k = 1; k < 4; k++) DrawRectangle((int)(gx + gw * k / 4), (int)fy + 13, 1, 14, (Color){16, 18, 22, 255});
+}
 void draw_foot_hud(const World *w, int help) {
     float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
     const char *zn = zone_name(player.walker.p);
@@ -116,18 +127,7 @@ void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int slowmo,
     snprintf(spd, sizeof spd, "%.0f", fabsf(vF) * 3.6f);
     txt(spd, bx + bw - 76 - txtw(spd, 48), by + 10, 48, RAYWHITE);
     txt("km/h", bx + bw - 66, by + 32, 20, HUD_DIM);
-    {   // the fuel gauge (a battery for the electric pickup), above the speed
-        float fy = by - 82, f = pc->fuel;
-        int ev = pc->def->electric;
-        Color fc = f > 0.25f ? HUD_ORANGE : f > 0.1f ? (Color){255, 110, 30, 255} : (Color){240, 60, 50, 255};
-        if (f < 0.1f && fmod(game_time(), 1.0) < 0.5) fc = (Color){120, 30, 26, 255};
-        hud_panel(bx, fy, bw, 40);
-        txt(ev ? "BATTERY" : "FUEL", bx + 14, fy + 11, 16, HUD_DIM);
-        float gx = bx + 92, gw = bw - 106;
-        DrawRectangle((int)gx, (int)fy + 15, (int)gw, 10, (Color){50, 52, 58, 255});
-        DrawRectangle((int)gx, (int)fy + 15, (int)(gw * f), 10, fc);
-        for (int k = 1; k < 4; k++) DrawRectangle((int)(gx + gw * k / 4), (int)fy + 13, 1, 14, (Color){16, 18, 22, 255});
-    }
+    fuel_gauge(bx, by - 82, bw, pc->fuel, pc->def->electric ? "BATTERY" : "FUEL");
     if (fuelPrompt[0]) {
         float tw = txtw(fuelPrompt, 24), pw2 = tw + 36, x = sw * 0.5f - pw2 * 0.5f, y = sh * 0.70f;
         hud_panel(x, y, pw2, 42);
@@ -141,7 +141,7 @@ void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int slowmo,
         const char *lines[] = {
             "W/S  throttle / brake / reverse", "A/D  steer      SPACE  handbrake", "MOUSE  orbit camera, wheel to zoom",
             "C  dash cam      B  beam view      V  choose vehicle", "N  spawn truck ahead      X  clear trucks", "Q  recover in place      R  reset to start",
-            "T  slow-mo      P  pause      K  clear skids      H  help", "U  rebuild knocked-down buildings      Y  collect a rubber duck", "E  fill up / charge, stopped at a filling station pump", "Z  sound on / off      I  siren (police SUV)", "F  get out / get in      G  drop tailgate (airliner: flaps)", "L  lighting      O  weather",
+            "T  slow-mo      P  pause      K  clear skids      H  help", "U  rebuild knocked-down buildings      Y  collect a rubber duck", "E  fill up / charge at a pump; fuel truck: refuel an aircraft", "Z  sound on / off      I  siren (police SUV)", "F  get out / get in      G  drop tailgate (airliner: flaps)", "L  lighting      O  weather",
             "M  teleport      J  traffic",
             "TAB  fly the airliner, then the helicopter (at the airport)",
             "F2  sun shadows + ambient occlusion on / off",
@@ -193,6 +193,7 @@ void draw_flight_hud(const Airframe *A, const World *w, int slowmo, int paused, 
     snprintf(spd, sizeof spd, "%.0f", A->airspeed * 1.944f);
     txt(spd, bx + bw - 76 - txtw(spd, 48), by + 10, 48, RAYWHITE);
     txt("kt", bx + bw - 62, by + 32, 20, HUD_DIM);
+    fuel_gauge(bx, by - 82, bw, A->fuel, "FUEL");
     char st[64];
     snprintf(st, sizeof st, "%s%s%s", slowmo ? "SLOW-MO  " : "", paused ? "PAUSED  " : "", A->wrecked ? "WRECKED - R to reset" : A->stall ? "STALL" : "");
     if (st[0]) txt(st, sw - 16 - txtw(st, 18), by - 26, 18, (A->stall || A->wrecked) ? (Color){240, 60, 50, 255} : HUD_ORANGE);
@@ -249,6 +250,7 @@ void draw_heli_hud(const Airframe *A, const World *w, int slowmo, int paused, in
     snprintf(spd, sizeof spd, "%.0f", A->airspeed * 1.944f);
     txt(spd, bx + bw - 76 - txtw(spd, 48), by + 10, 48, RAYWHITE);
     txt("kt", bx + bw - 62, by + 32, 20, HUD_DIM);
+    fuel_gauge(bx, by - 82, bw, A->fuel, "FUEL");
     const char *warn = A->rotorBroken ? "ROTOR STRIKE - R to reset" : A->wrecked ? "WRECKED - R to reset" : A->tailBroken ? "TAIL ROTOR LOST" :
                        A->rpm < 0.97f && A->onGround ? "ROTOR SPOOLING UP" : "";
     char st[64];

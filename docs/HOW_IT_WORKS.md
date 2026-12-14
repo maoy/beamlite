@@ -56,7 +56,11 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   kerb: their forecourts count as paved ground, the ground under them is graded level, region
   builders and trees keep off them, and pumps and canopy pillars are solid boxes that the renderer
   draws as part of the station (`BOX_DRESSED`). Stopped with the car's centre beside a pump island,
-  E fills the tank (or the pickup's battery) over a few seconds.
+  E fills the tank (or the pickup's battery) over a few seconds. Aircraft have `Airframe.fuel`
+  too: the airliner's engines burn it while they run (`sim/airliner.c`), the helicopter's while its
+  engine drives the rotor (`sim/heli.c`), and without it there is no thrust and the rotor winds down.
+  The airfield fuel truck (`VEH_FUELTRUCK`: a cab-over tanker whose tank is part of its body) refuels
+  a grounded airliner or helicopter within 15 m when stopped (`game/simulate.c`).
 - **Collisions**: nodes collide with the terrain (heightfield) and boxes with friction.
   Truck-to-truck contact uses node spheres, checking only nodes inside the overlapping bounding boxes.
 - **Traffic** (`src/sim/traffic.c`): each place's streets form a grid of junctions. Signals alternate

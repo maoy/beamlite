@@ -53,7 +53,7 @@ typedef struct {
 
 typedef struct { int q[4]; float t, u0, u1, out; unsigned char rear; } LightStrip;
 
-enum { VEH_PICKUP, VEH_HATCH, VEH_SEMI, VEH_POLICE, VEH_COUNT };
+enum { VEH_PICKUP, VEH_HATCH, VEH_SEMI, VEH_POLICE, VEH_FUELTRUCK, VEH_COUNT };
 
 typedef struct {
     const char *name, *blurb;

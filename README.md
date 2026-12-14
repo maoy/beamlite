@@ -1,10 +1,11 @@
 # BeamLite
 
 A small soft-body driving sandbox in the spirit of BeamNG.drive, written from scratch in C.
-Four vehicles, picked with **V**: an angular stainless-steel electric pickup (a Cybertruck-style
+Five vehicles, picked with **V**: an angular stainless-steel electric pickup (a Cybertruck-style
 wedge), the Sparrow, a modern compact sport hatchback (unbadged, proportioned after a current
-C-segment five-door), a long-nose semi tractor in a red-and-blue flame livery (unbadged), and a
-black-and-white police SUV with a light bar and siren (**I**). It is one world: an airport on a
+C-segment five-door), a long-nose semi tractor in a red-and-blue flame livery (unbadged), a
+black-and-white police SUV with a light bar and siren (**I**), and an airfield fuel truck that
+refuels the aircraft. It is one world: an airport on a
 bay, a town with a proving ground, New York City and LaGuardia, strung along one highway by the
 sea. Drive between them or press **M** to teleport.
 Runs natively on macOS (Apple Silicon or Intel).
@@ -43,7 +44,7 @@ xcode-select --install        # once, if you don't have the command line tools
 | T / P | slow-mo / pause |
 | K | clear skid marks |
 | Y | collect the rubber duck in reach |
-| E | fill up (or charge the electric pickup), stopped at a filling station's pump |
+| E | fill up (or charge the electric pickup), stopped at a filling station's pump; in the fuel truck, refuel the airliner or helicopter beside you |
 | Z | sound on / off |
 | I | lights and siren on / off (police SUV) |
 | U | rebuild every knocked-down building (clears the rubble; anything parked on it is moved out) |
@@ -117,6 +118,15 @@ one in each place, and three out in the country between them. Pull up beside a p
 **E** to fill up (or charge: every island has a charger at each end). It takes a few seconds and
 stops if you drive off. **Q** recovers the car with the fuel it had; **R** starts over with a full tank.
 Traffic never runs dry.
+
+The airliner and the helicopter carry fuel too, shown on a gauge above the airspeed. The airliner's
+engines burn it whenever they run: full throttle empties the tanks in about 20 minutes, and
+idling burns a fifth as fast. The helicopter's engine burns it while the rotor turns (about 12
+minutes at full collective). Run dry and the jets flame out, leaving you to glide; the helicopter's rotor winds down.
+A red-and-white airfield fuel truck waits on the airport's east apron, by the helipad. Drive it
+within about 15 m of the airliner or the helicopter on the ground, stop, and press **E** to pump
+fuel across (the helicopter fills in about 8 seconds, the airliner in about 16). **R** also puts an
+aircraft back with full tanks.
 
 The town has the proving ground: a launch ramp straight ahead, a
 crash-test wall behind you, concrete pillars, a warehouse district off a service road to the right,
