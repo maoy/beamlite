@@ -53,6 +53,7 @@ static void define_pickup(VehicleDef *d) {
     d->seat = v3(-0.35f, 1.12f, -0.42f); d->dashX = 1.05f; d->dashY = 0.88f; d->rearSeatX = -0.72f;
     d->npanels = 7; d->hasTailgate = 1; d->lightStyle = 0;
     d->smooth = 0; d->wheelStyle = 0; d->mirrorRing = -1; d->spoilerRing = -1;
+    d->tankSecs = 420.0f; d->electric = 1;                    // a big battery
     d->paint = v3(0.71f, 0.72f, 0.74f);
 }
 
@@ -106,6 +107,7 @@ static void define_hatch(VehicleDef *d) {
     d->seat = v3(-0.52f, 1.00f, -0.38f); d->dashX = 0.52f; d->dashY = 0.80f; d->rearSeatX = -1.12f;
     d->npanels = 8; d->hasTailgate = 0; d->lightStyle = 1;
     d->smooth = 1; d->wheelStyle = 1; d->mirrorRing = 8; d->spoilerRing = 16;
+    d->tankSecs = 300.0f;
     d->paint = v3(0.93f, 0.33f, 0.09f);                       // bright orange
 }
 
@@ -156,6 +158,7 @@ static void define_semi(VehicleDef *d) {
     d->npanels = 3; d->hasTailgate = 0; d->lightStyle = 2;
     d->smooth = 0; d->wheelStyle = 2; d->mirrorRing = -1; d->spoilerRing = -1;
     d->noEdges = 1; d->chromeNose = 1;
+    d->tankSecs = 480.0f;                                     // two saddle tanks
     d->paint = v3(0.05f, 0.09f, 0.42f);                       // deep blue under the flames
 }
 
@@ -207,6 +210,7 @@ static void define_police(VehicleDef *d) {
     d->seat = v3(-0.25f, 1.22f, -0.42f); d->dashX = 0.72f; d->dashY = 0.96f; d->rearSeatX = -1.05f;
     d->npanels = 8; d->hasTailgate = 0; d->lightStyle = 1;
     d->smooth = 1; d->wheelStyle = 1; d->mirrorRing = 8; d->spoilerRing = -1;
+    d->tankSecs = 330.0f;
     d->paint = v3(0.05f, 0.05f, 0.06f);                       // black; the renderer paints the doors and roof white
 }
 

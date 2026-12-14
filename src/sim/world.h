@@ -2,12 +2,13 @@
 #pragma once
 #include "sim/car.h"
 
-typedef struct { V3 mn, mx; int bld; int dead; } Box;   // bld: the building it belongs to, or -1; dead: knocked down
+typedef struct { V3 mn, mx; int bld; int dead; } Box;   // bld: the building it belongs to, -1 (plain concrete) or BOX_DRESSED; dead: knocked down
+#define BOX_DRESSED -2      // a box drawn as part of something else (a filling station's pumps and pillars)
 
 // Buildings collide as their box; the rest of this is for the renderer.
 // wedge: the screen-clad tower in the bowtie; steps: the red grandstand; concourse: a glass pier of gates
 // running along z; rotunda: a round terminal (drawn round, collides as its box)
-enum { BLD_HOUSE, BLD_SHOP, BLD_APARTMENT, BLD_TOWER, BLD_WAREHOUSE, BLD_WEDGE, BLD_STEPS, BLD_TERMINAL, BLD_ATC, BLD_HANGAR, BLD_CONCOURSE, BLD_ROTUNDA };
+enum { BLD_HOUSE, BLD_SHOP, BLD_APARTMENT, BLD_TOWER, BLD_WAREHOUSE, BLD_WEDGE, BLD_STEPS, BLD_TERMINAL, BLD_ATC, BLD_HANGAR, BLD_CONCOURSE, BLD_ROTUNDA, BLD_KIOSK };   // kiosk: a filling station's shop
 typedef struct {
     V3 mn, mx;                  // walls (mn.y is below ground on slopes)
     float ground;               // street level at the building

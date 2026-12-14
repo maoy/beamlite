@@ -13,6 +13,7 @@
 #include "gfx/trees.h"
 #include "gfx/scenery.h"
 #include "gfx/tree_field.h"
+#include "gfx/stations.h"
 #include "regions/region_info.h"
 
 int cityMap;                             // the map build_city is working on
@@ -40,6 +41,7 @@ static Model build_city(const World *w, Model *glow, Model *pool) {
         if (info->dressing) { region_frame(r); info->dressing(&m, w); }
     }
     region_frame(-1);
+    stations_dressing(&m, w);                           // the filling stations along the highway
     build_screens(w);                                   // also adds the screens' street glow to POOL
     *glow = mb_model(&GLOW);
     *pool = mb_model(&POOL);
@@ -47,7 +49,7 @@ static Model build_city(const World *w, Model *glow, Model *pool) {
     for (int b = 0; b < w->nbox; b++) {
         int isB = 0;
         for (int i = 0; i < w->nbld && !isB; i++) isB = w->bld[i].mn.x == w->box[b].mn.x && w->bld[i].mn.z == w->box[b].mn.z;
-        if (!isB) box_shell(&m, w->box[b].mn, w->box[b].mx, (Color){175, 172, 165, 255}, (Color){190, 188, 182, 255});
+        if (!isB && w->box[b].bld != BOX_DRESSED) box_shell(&m, w->box[b].mn, w->box[b].mx, (Color){175, 172, 165, 255}, (Color){190, 188, 182, 255});
     }
     return mb_model(&m);
 }

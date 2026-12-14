@@ -3,6 +3,7 @@
 #include "maps/regions.h"
 #include "maps/region_def.h"
 #include "sim/coast.h"
+#include "maps/stations.h"
 
 // The washboard dirt section is on the town's cross road, north of the highway.
 int dirt_at(float x, float z) { return fabsf(x - RX(REG_TOWN)) < 8.0f && z > 40.0f && z < 140.0f; }
@@ -60,13 +61,15 @@ float terrain_base(float x, float z) {
         out = fminf(out, fmaxf(fmaxf(R->x0 - lx, lx - R->x1), fmaxf(R->z0 - lz, lz - R->z1)));
         k = fminf(k, region_flat(r, x, z));
     }
+    float sf = station_flat(x, z);                       // filling stations stand on level ground
+    k = fminf(k, sf);
     float sd = sea_dist(x, z);
     float h = k * (7.0f * sinf(x * 0.019f) * cosf(z * 0.016f) +
                    3.0f * sinf(x * 0.047f + z * 0.031f + 1.3f) +
                    1.2f * sinf(z * 0.11f - x * 0.05f));
     if (out > 0.0f) {                                    // the country between and around the regions
         float land = smooth01(5.0f, 280.0f, -sd), road = smooth01(25.0f, 140.0f, fabsf(z));
-        h += smooth01(30.0f, 300.0f, out) * road * land *
+        h += smooth01(30.0f, 300.0f, out) * road * land * sf *
              (17.0f + 11.0f * (1.0f + sinf(x * 0.0060f + 1.0f) * cosf(z * 0.0052f)) + 8.0f * sinf(x * 0.013f - z * 0.011f + 2.0f));
         h += smooth01(400.0f, 1600.0f, out) * land *
              (85.0f + 105.0f * sinf(x * 0.0017f + 0.6f) * cosf(z * 0.0013f) + 50.0f * sinf(x * 0.0041f - z * 0.0037f) +

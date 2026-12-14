@@ -67,7 +67,9 @@ void wheel_forces(Car *c, float h) {
     float drive = 0;
     if (ctl->throttle > 0) drive = ctl->throttle * fminf(D->engineF, D->enginePower / fmaxf(fabsf(vF), 2.0f));
     else if (ctl->throttle < 0 && vF > -12.0f) drive = ctl->throttle * D->reverseF;
-    drive *= car_engine_health(c);
+    drive *= car_engine_health(c) * car_fuel_power(c);
+    if (ctl->throttle != 0.0f && c->fuel > 0.0f)            // fuel goes with the throttle (an idling engine sips nothing here)
+        c->fuel = fmaxf(0.0f, c->fuel - fabsf(ctl->throttle) * h / fmaxf(D->tankSecs, 1.0f));
 
     for (int i = 0; i < c->nw; i++) {
         Wheel *W = &c->w[i];

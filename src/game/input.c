@@ -37,11 +37,12 @@ static void vehicle_keys(Game *g) {
         else spawn_player(&g->world);
     }
     if (IsKeyPressed(KEY_Q) && !player.flying && !player.onFoot) {       // recover: upright where you are, keep heading, fresh car
-        float hdg = atan2f(pc->fwd.z, pc->fwd.x);
+        float hdg = atan2f(pc->fwd.z, pc->fwd.x), fuel = pc->fuel;
         V3 p = pc->pos;
         skids_forget(0);
         sndHush = 0.3f;
             car_build_vehicle(pc, player.vehicle, v3(p.x, lth(p.x, p.z) + vehicle_def(player.vehicle)->spawnH + 0.2f, p.z), -hdg, player_paint());
+        pc->fuel = fuel;                                // a fresh car, but not a free tank
     }
     if (IsKeyPressed(KEY_N) && !player.flying) {       // drop a parked truck ahead, side-on (unless that's inside a building)
         float hdg = atan2f(pc->fwd.z, pc->fwd.x);

@@ -69,8 +69,8 @@ void sound_frame(World *w, Camera3D cam, int flying, const Airframe *ap, int ins
         float rev = car_rev(i, c, dt), sp = vlen(c->vel);
         float load = fmaxf(c->ctl.throttle, vdot(c->vel, c->fwd) < -0.3f ? c->ctl.brake : 0.0f);
         int running = i == 0 ? !flying && !player.onFoot : (sp > 0.5f || c->ctl.throttle > 0.02f);    // parked cars are switched off
-        float eng = car_engine_health(c);
-        if (!running || eng <= 0) continue;                 // a dead engine makes no sound
+        float eng = car_engine_health(c) * car_fuel_power(c);
+        if (!running || eng <= 0) continue;                 // a dead (or dry) engine makes no sound
         load *= eng; rev *= 0.5f + 0.5f * eng;              // a hurt one labours
         float gl, gr;
         audio_spatial(c->pos.x, c->pos.y, c->pos.z, 7.0f, &gl, &gr);

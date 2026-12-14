@@ -42,6 +42,7 @@ keeps; `player` (`game/state.h`) is what the player is doing; lighting and weath
 | ground height | `sim/terrain.c` |
 | street lamps and signals | placed by `maps/poles.c`, drawn by `gfx/props.c` |
 | teleport spots and parked cars | `maps/spawn.c`, each region's `RegionDef` |
+| filling stations and fuel | placed by `maps/stations.c`, drawn by `gfx/stations.c`; burned in `sim/dynamics.c`, filled in `game/simulate.c` |
 | how vehicles look | `gfx/car_draw.c`, `gfx/car_parts.c`, `gfx/materials.c` |
 | shaders | `gfx/shaders/` (passes and uniforms: `gfx/post.c`) |
 

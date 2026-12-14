@@ -3,6 +3,7 @@
 #include "../src/sim/physics.h"
 #include "../src/sim/traffic.h"
 #include "../src/maps/spawn.h"
+#include "../src/maps/stations.h"
 #include "check.h"
 
 static World W;
@@ -155,7 +156,51 @@ static void poles(void) {
     }
 }
 
+// Every filling station: a level, paved forecourt off the highway, solid pumps, a pump you can pull
+// up to in each lane, nothing else standing in the lanes, and a car parked at a pump comes to rest there.
+static void stations(void) {
+    world_init(&W);
+    for (int i = 0; i < NSTATIONS; i++) {
+        float cx = STATION_X[i], lo = 1e9f, hi = -1e9f;
+        int paved = 1;
+        for (float x = cx - ST_HALF + 1; x < cx + ST_HALF; x += 2)
+            for (float z = ST_Z0 + 1; z < ST_Z1; z += 2) {
+                float g = terrain_height(x, z);
+                lo = fminf(lo, g); hi = fmaxf(hi, g);
+                paved &= road_at(x, z) == 5;
+            }
+        CHECK(hi - lo < 0.6f, "station %d at x %.0f: forecourt not level (%.2f m)", i, cx, hi - lo);
+        CHECK(paved, "station %d at x %.0f: forecourt not paved", i, cx);
+        CHECK(sea_dist(cx, ST_ISLAND_Z) < -20.0f, "station %d at x %.0f: by the sea", i, cx);
+        float g = terrain_height(cx, ST_ISLAND_Z);
+        for (int s = -1; s <= 1; s += 2) {
+            float ix = cx + s * ST_ISLAND_DX;
+            CHECK(world_point_solid(&W, v3(ix + 1.6f, g + 1.0f, ST_ISLAND_Z)), "station %d: pump not solid", i);
+            for (int lane = -1; lane <= 1; lane += 2) {
+                float lz = ST_ISLAND_Z + lane * 3.5f;
+                CHECK(station_pump_near(ix, lz) == i, "station %d: no pump beside lane at x %.0f z %.0f", i, ix, lz);
+                for (float x = ix - 12; x <= ix + 12; x += 1.0f)
+                    for (float dz = -1.0f; dz <= 1.0f; dz += 1.0f)
+                        CHECK(!world_point_solid(&W, v3(x, terrain_height(x, lz + dz) + 1.0f, lz + dz)), "station %d: something in the lane at x %.1f z %.1f", i, x, lz + dz);
+            }
+        }
+        CHECK(station_pump_near(cx, -3.5f) < 0 && station_pump_near(cx + 40, ST_ISLAND_Z) < 0, "station %d: pump reach too wide", i);
+        // A hatchback drops in beside a pump and settles there.
+        W.ncars = 1;
+        const VehicleDef *hd = vehicle_def(VEH_HATCH);
+        float px = cx - ST_ISLAND_DX, pz = ST_ISLAND_Z + 3.5f;
+        car_build_vehicle(&W.cars[0], VEH_HATCH, v3(px, terrain_height(px, pz) + hd->spawnH, pz), 0, v3(1, 0, 0));
+        step(3.0f);
+        char where[48]; snprintf(where, sizeof where, "station %d, beside a pump", i);
+        check_settled(0, where);
+        CHECK(station_pump_near(W.cars[0].pos.x, W.cars[0].pos.z) == i, "station %d: a car at the pump is not in reach of it", i);
+        world_init(&W);
+    }
+    printf("stations: %d checked\n", NSTATIONS);
+}
+
 int main(void) {
+    stations();
     poles();
     sea_level();
     spawns();

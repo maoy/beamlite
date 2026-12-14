@@ -50,6 +50,13 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
 - **Chassis**: raycast struts (spring + damper + bump stop) on 35" tyres with a friction-circle
   tyre model. Dual-motor AWD (~600 hp, 0–100 km/h in about 4.6 s), rear-wheel steering
   (up to ~10°, counter-steering at low speed) and a handbrake for drifting.
+- **Fuel**: each car carries a tank (`Car.fuel`, 0..1) that empties with the throttle, at a rate
+  set per vehicle (`tankSecs`: seconds of full throttle per tank). Below 1.5% the drive fades out, so
+  an empty car coasts. The filling stations (`src/maps/stations.c`) sit off the highway's south
+  kerb: their forecourts count as paved ground, the ground under them is graded level, region
+  builders and trees keep off them, and pumps and canopy pillars are solid boxes that the renderer
+  draws as part of the station (`BOX_DRESSED`). Stopped with the car's centre beside a pump island,
+  E fills the tank (or the pickup's battery) over a few seconds.
 - **Collisions**: nodes collide with the terrain (heightfield) and boxes with friction.
   Truck-to-truck contact uses node spheres, checking only nodes inside the overlapping bounding boxes.
 - **Traffic** (`src/sim/traffic.c`): each place's streets form a grid of junctions. Signals alternate

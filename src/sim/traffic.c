@@ -255,6 +255,7 @@ static int in_sight(const World *w, float x0, float z0, float x1, float z1) {
 static void drive(World *w, Ai *a, float dt, V3 player) {
     Car *c = &w->cars[a->slot];
     if (!c->active || c->exploded) { respawns++; spawn(w, a, player, 60.0f); return; }
+    c->fuel = 1.0f;                                     // the AI never runs dry
     int hunting = chase && a->police;
     c->siren = hunting;
     if (hunting) {

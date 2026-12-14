@@ -590,5 +590,24 @@ pursuit:
         if (!run) CHECK(tNear >= 0 && tNear < 30.0f && W.cars[0].damage < 20.0f, "pursuit: the patrol should reach a parked player without ramming hard");
         traffic_clear(&W);
     }
+    {   // Fuel: it goes with the throttle, an empty tank gives no drive, and the AI never runs dry.
+        world_init(&W); W.ncars = 1;
+        const VehicleDef *hd = vehicle_def(VEH_HATCH);
+        car_build_vehicle(&W.cars[0], VEH_HATCH, v3(-30, hd->spawnH, -60), 0, v3(1, 0, 0));
+        float f0 = W.cars[0].fuel;
+        run(10.0f, (Controls){1, 0, 0, 0});
+        float used = f0 - W.cars[0].fuel, want = 10.0f / hd->tankSecs;
+        car_build_vehicle(&W.cars[0], VEH_HATCH, v3(-30, hd->spawnH, -60), 0, v3(1, 0, 0));
+        W.cars[0].fuel = 0;
+        run(1.0f, (Controls){0, 0, 0, 0});
+        run(5.0f, (Controls){1, 0, 0, 0});
+        car_update_frame(&W.cars[0]);
+        float dry = vlen(W.cars[0].vel) * 3.6f;
+        printf("fuel: full tank at build %.2f; 10 s flat out used %.1f%% (expected %.1f%%); empty tank, 5 s flat out -> %.1f km/h\n", f0, 100 * used, 100 * want, dry);
+        CHECK(f0 == 1.0f && fabsf(used - want) < 0.2f * want, "fuel should burn with the throttle (used %.3f, expected %.3f)", used, want);
+        CHECK(dry < 1.0f, "an empty tank should give no drive (%.1f km/h)", dry);
+        for (int t = 0; t < VEH_COUNT; t++) CHECK(vehicle_def(t)->tankSecs > 120.0f, "%s: no tank", vehicle_def(t)->name);
+        CHECK(vehicle_def(VEH_PICKUP)->electric, "the pickup is electric");
+    }
     return check_summary("physics");
 }

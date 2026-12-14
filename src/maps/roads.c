@@ -1,6 +1,7 @@
 // Which ground is road, pavement or apron.
 #include "maps/roads.h"
 #include "maps/regions.h"
+#include "maps/stations.h"
 
 // The highway runs the length of the world; everything else below is in its region's own frame.
 const Rect HIGHWAY = {HWY_X0, HWY_X1, -7, 7};
@@ -17,6 +18,7 @@ int rect_overlap(const Rect *a, const Rect *b, float m) {
 
 int road_at(float x, float z) {
     if (in_rect(&HIGHWAY, x, z, 0)) return 1;
+    if (station_at(x, z) >= 0) return 5;                // a filling station's forecourt
     int g = region_at(x, z);
     if (g < 0) return 0;
     const Region *R = &REGIONS[g];

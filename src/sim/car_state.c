@@ -39,6 +39,8 @@ float car_engine_health(const Car *c) {
     return 0.0f;
 }
 
+float car_fuel_power(const Car *c) { return clampf(c->fuel / 0.015f, 0.0f, 1.0f); }
+
 void car_update_damage(Car *c) {
     float sum = 0; int broken = 0, n = 0;
     for (int i = 0; i < c->nb; i++) {

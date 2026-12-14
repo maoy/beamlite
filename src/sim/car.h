@@ -73,6 +73,8 @@ typedef struct {
     float brakeMax, engineF, enginePower, reverseF, driveFront;
     float rearSteer, maxLock, cdA;
     float spawnH;                           // drop-in floor height
+    float tankSecs;                         // a full tank (or battery) lasts this long at full throttle
+    int electric;                           // charges rather than fills up
     V3 seat;                                // driver's eye point (car-local; left-hand drive, so z < 0)
     float dashX, dashY;                     // dashboard top: x of its leading edge, height
     float rearSeatX;                        // rear bench cushion centre (x)
@@ -99,6 +101,7 @@ typedef struct {
     int brokenBeams;
     int exploded;
     int siren;                  // police: lights and siren running
+    float fuel;                 // what is left in the tank (or battery), 0..1
     int active;
     // Glass: each panel shatters as a whole when its frame is strained.
     int npanels, glassBrokenCount;

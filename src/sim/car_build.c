@@ -81,6 +81,7 @@ void car_build_vehicle(Car *c, int type, V3 pos, float yaw, V3 color) {
     const Station *ST = D->st;
     const int nr = D->nr;
     memset(c, 0, sizeof *c);
+    c->fuel = 1.0f;
     memset(ADJ, 0, sizeof ADJ);
     c->def = D; c->type = type;
     c->grip = 1.0f;

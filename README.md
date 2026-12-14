@@ -43,6 +43,7 @@ xcode-select --install        # once, if you don't have the command line tools
 | T / P | slow-mo / pause |
 | K | clear skid marks |
 | Y | collect the rubber duck in reach |
+| E | fill up (or charge the electric pickup), stopped at a filling station's pump |
 | Z | sound on / off |
 | I | lights and siren on / off (police SUV) |
 | U | rebuild every knocked-down building (clears the rubble; anything parked on it is moved out) |
@@ -107,6 +108,15 @@ to a plain backdrop.
 Damage costs power. Up to 15% damage a car drives as new; beyond that the engine fades (about 70%
 of its pull at 30% damage, 30% at 50%), and past 70% it is dead and the car only rolls. The HUD shows
 the engine's remaining power under the damage bar. **Q** or **R** gives you a fresh car.
+
+Fuel runs down as you drive: it goes with the throttle, so a tank lasts about five minutes flat out
+(the semi longer, on two saddle tanks), and much longer at a cruise. The gauge sits above the speed; it
+turns red and warns you when it is low, and an empty tank leaves the car coasting. The electric
+pickup has a battery instead. There are seven filling stations on the south side of the highway:
+one in each place, and three out in the country between them. Pull up beside a pump, stop, and press
+**E** to fill up (or charge: every island has a charger at each end). It takes a few seconds and
+stops if you drive off. **Q** recovers the car with the fuel it had; **R** starts over with a full tank.
+Traffic never runs dry.
 
 The town has the proving ground: a launch ramp straight ahead, a
 crash-test wall behind you, concrete pillars, a warehouse district off a service road to the right,

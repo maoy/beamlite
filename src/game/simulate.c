@@ -18,6 +18,7 @@
 #include "game/game.h"
 #include "game/police.h"
 #include "game/sound.h"
+#include "maps/stations.h"
 #include "game/state.h"
 #include "game/world_flow.h"
 #include "ui/hud.h"
@@ -76,6 +77,30 @@ static void physics_and_damage(Game *g) {
     update_debris(&g->world, g->paused ? 0.0f : g->dt * (g->slowmo ? 0.2f : 1.0f));
 }
 
+// Fuel: warnings as it runs low and out, and filling up (or charging) at a station's pump with E.
+static void fuel_stop(Game *g) {
+    static int filling, warnedLow, warnedOut;
+    Car *pc = &g->world.cars[0];
+    fuelPrompt[0] = 0;
+    if (player.flying || player.onFoot || !pc->active || pc->exploded) { filling = 0; return; }
+    int ev = pc->def->electric;
+    if (pc->fuel < 0.15f && !warnedLow) { hud_toast(ev ? "BATTERY LOW: FIND A CHARGER" : "LOW FUEL: FIND A FILLING STATION"); warnedLow = 1; }
+    if (pc->fuel <= 0.0f && !warnedOut) { hud_toast(ev ? "BATTERY FLAT" : "OUT OF FUEL"); warnedOut = 1; }
+    if (pc->fuel > 0.2f) warnedLow = 0;
+    if (pc->fuel > 0.05f) warnedOut = 0;
+    int atPump = station_pump_near(pc->pos.x, pc->pos.z) >= 0 && vlen(pc->vel) < 1.0f;
+    if (!atPump || pc->ctl.throttle != 0.0f) filling = 0;
+    if (!atPump || pc->fuel >= 0.999f) return;
+    if (!filling) {
+        snprintf(fuelPrompt, sizeof fuelPrompt, ev ? "[E]  CHARGE   %.0f%%" : "[E]  FILL UP   %.0f%%", 100 * pc->fuel);
+        if (IsKeyPressed(KEY_E) && !pickerOpen) filling = 1;
+        return;
+    }
+    if (!g->paused) pc->fuel = fminf(1.0f, pc->fuel + g->dt * (g->slowmo ? 0.2f : 1.0f) * (ev ? 0.10f : 0.14f));
+    snprintf(fuelPrompt, sizeof fuelPrompt, ev ? "CHARGING   %.0f%%" : "FILLING   %.0f%%", 100 * pc->fuel);
+    if (pc->fuel >= 1.0f) { filling = 0; hud_toast(ev ? "FULLY CHARGED" : "TANK FULL"); audio_play_ui(SND_CHIME, 0.6f); }
+}
+
 // Rubber ducks: get up to one in whatever you are driving or flying, press Y.
 static void duck_hunt(Game *g) {
     const Car *you = player.flying && g->ap ? &g->ap->c : &g->world.cars[0];
@@ -127,5 +152,6 @@ void simulate_frame(Game *g) {
     prof_mark(0);
     physics_and_damage(g);
     duck_hunt(g);
+    fuel_stop(g);
     effects(g);
 }

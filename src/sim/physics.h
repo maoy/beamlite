@@ -43,4 +43,5 @@ void car_build(Car *c, V3 pos, float yaw, V3 color);       // the pickup
 void car_update_frame(Car *c);
 void car_update_damage(Car *c);
 float car_engine_health(const Car *c);  // 1 = full power .. 0 = engine dead, from the car's damage
+float car_fuel_power(const Car *c);     // 1 with fuel in the tank, falling to 0 as the last of it splutters out
 void car_pop_tailgate(Car *c);

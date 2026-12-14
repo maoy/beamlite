@@ -3,6 +3,7 @@
 #include "maps/regions.h"
 #include "maps/roads.h"
 #include "maps/region_def.h"
+#include "maps/stations.h"
 
 unsigned rng_state;
 float frnd(void) { rng_state = rng_state * 1664525u + 1013904223u; return (rng_state >> 8) / 16777216.0f; }
@@ -45,6 +46,10 @@ int area_free(const World *w, Rect r, float margin) {
     }
     Rect wr = to_world(r);
     if (rect_overlap(&wr, &HIGHWAY, rm)) return 0;
+    for (int i = 0; i < NSTATIONS; i++) {               // the filling stations' forecourts
+        Rect st = {STATION_X[i] - ST_HALF, STATION_X[i] + ST_HALF, ST_Z0, ST_Z1};
+        if (rect_overlap(&wr, &st, rm)) return 0;
+    }
     for (int g = 0; g < NREGIONS; g++) {
         const Region *R = &REGIONS[g];
         Rect lr = {wr.x0 - R->ox, wr.x1 - R->ox, wr.z0 - R->oz, wr.z1 - R->oz}, ext = {R->x0, R->x1, R->z0, R->z1};

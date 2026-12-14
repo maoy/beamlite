@@ -7,6 +7,7 @@
 #include "sim/heli.h"
 #include "sim/ducks.h"
 #include "maps/build.h"
+#include "maps/stations.h"
 
 // While building: is this part of the current region kept clear of the forest?
 static int built_up(float x, float z) { return REGIONS[g_reg].def->built_up && REGIONS[g_reg].def->built_up(x, z); }
@@ -44,6 +45,7 @@ void world_init(World *w) {
         }
         end_region();
     }
+    build_stations(w);
     // Roadside trees along the highway, out in the country (not through the proving ground).
     rng_state = 777u;
     for (float x = HWY_X0 + 20; x < HWY_X1 - 20; x += 11) {

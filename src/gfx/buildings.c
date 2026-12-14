@@ -1,5 +1,6 @@
 // Building walls, windows, roofs and surface materials.
 #include "gfx/buildings.h"
+#include "gfx/stations.h"
 #include "core/util.h"
 #include "gfx/mesh.h"
 #include "gfx/glow.h"
@@ -74,6 +75,7 @@ void build_building(MeshB *m, const Building *B) {
     if (B->kind == BLD_HANGAR) { build_hangar(m, B); return; }
     if (B->kind == BLD_CONCOURSE) { build_concourse(m, B); return; }
     if (B->kind == BLD_ROTUNDA) { build_rotunda(m, B); return; }
+    if (B->kind == BLD_KIOSK) { build_kiosk(m, B); return; }
     const RegionInfo *info = &REGION_INFO[cityMap];
     if (info->building && info->building(m, B)) return;
     bseed = B->seed;

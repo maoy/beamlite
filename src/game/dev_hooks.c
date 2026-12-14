@@ -119,6 +119,8 @@ void hooks_keys(void) {
 }
 
 void hooks_siren(Car *pc) {
+    static int fuelSet;                                  // BEAMLITE_FUEL=<0..1>: start with this much in the tank
+    if (hooks.prof && getenv("BEAMLITE_FUEL") && !fuelSet++) pc->fuel = (float)atof(getenv("BEAMLITE_FUEL"));
     if (hooks.prof && getenv("BEAMLITE_SIREN")) pc->siren = pc->type == VEH_POLICE && !pc->exploded;   // scripted runs: siren on
 }
 
