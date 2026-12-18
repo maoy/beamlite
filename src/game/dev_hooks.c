@@ -51,6 +51,11 @@ void hooks_start(Game *g) {
     if (hooks.fly) { if (g->world.flyable >= 0) { player.flying = 1; g->world.air[g->world.flyable].pilot = 1; g->world.air[g->world.flyable].flaps = 0.5f; } }
     hooks.heli = hooks.prof && getenv("BEAMLITE_PROF_HELI");     // scripted helicopter flight: spool up, lift off, fly east
     if (hooks.heli) { g->help = 0; if (g->world.heli >= 0) { player.flying = 2; g->world.air[g->world.heli].pilot = 1; } }
+    if (hooks.prof && getenv("BEAMLITE_TELE")) {              // BEAMLITE_TELE=<n>: as if teleport menu entry n were picked
+        int fly = teleport_any(&g->world, atoi(getenv("BEAMLITE_TELE")) % NTELE, &g->nextSlot);
+        g->help = 0;
+        if (fly) { player.flying = fly; Airframe *A = &g->world.air[fly == 1 ? g->world.flyable : g->world.heli]; A->pilot = 1; if (fly == 1) A->flaps = 0.5f; }
+    }
     if (hooks.prof && !getenv("BEAMLITE_PROF_VSYNC")) SetTargetFPS(0);
     if (hooks.prof && getenv("BEAMLITE_PROF_DAY")) set_env(1);
     if (hooks.prof && getenv("BEAMLITE_FOOT")) {             // scripted runs: start out of the car, beside it

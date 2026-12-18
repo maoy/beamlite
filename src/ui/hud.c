@@ -143,7 +143,7 @@ void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int slowmo,
             "C  dash cam      B  beam view      V  choose vehicle", "N  spawn truck ahead      X  clear trucks", "Q  recover in place      R  reset to start",
             "T  slow-mo      P  pause      K  clear skids      H  help", "U  rebuild knocked-down buildings      Y  collect a rubber duck", "E  fill up / charge at a pump; fuel truck: refuel an aircraft", "Z  sound on / off      I  siren (police SUV)", "F  get out / get in      G  drop tailgate (airliner: flaps)", "L  lighting      O  weather",
             "M  teleport      J  traffic",
-            "TAB  fly the airliner, then the helicopter (at the airport)",
+            "TAB  fly the airliner, then the helicopter (M: bring them to LaGuardia)",
             "F2  sun shadows + ambient occlusion on / off",
             "", "Ramp ahead, crash wall behind you, warehouses to the", "right, forest on the hills. Default: towns to the left.",
             "New York: Times Square up 7th Avenue, straight ahead."};

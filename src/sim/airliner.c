@@ -1,5 +1,6 @@
 // The airliner airframe: structure, flight and wheels.
 #include "sim/airliner.h"
+#include "sim/heli.h"
 #include "sim/collide.h"
 #include "sim/car_build.h"
 #include "sim/dynamics.h"
@@ -454,6 +455,18 @@ void airframe_settle(World *w, Airframe *A) {
     for (int i = 0; i < A->c.nb; i++) A->c.b[i].rest0 = A->c.b[i].rest;   // the settled shape is "undamaged"
     A->asleep = 1;
     airframe_update_frame(A);
+}
+
+void world_move_aircraft(World *w, int i, float x, float z, float tdx, float tdz) {
+    if (i < 0 || i >= w->nplanes) return;
+    Plane *P = &w->planes[i];
+    Airframe *A = &w->air[i];
+    int pilot = A->pilot;
+    P->x = x; P->z = z; P->dx = tdx; P->dz = tdz;
+    if (P->kind == AC_HELI) heli_build(A, v3(x, terrain_height(x, z), z), v3(tdx, 0, tdz), P->seed);
+    else airframe_build(A, v3(x, terrain_height(x, z), z), v3(tdx, 0, tdz), P->seed);
+    airframe_settle(w, A);
+    A->pilot = pilot;
 }
 
 void world_respawn_plane(World *w) {

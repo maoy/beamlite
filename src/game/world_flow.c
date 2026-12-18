@@ -54,3 +54,18 @@ void teleport(World *w, int d, int *nextSlot) {
     set_road_rects(w->cars[0].pos);
     hud_toast(DESTS[d].name);
 }
+// Teleport menu entry i: a destination for the car, or one of the AIRSPOTS. There the flyable aircraft
+// is brought to the spot (and will reset there), your car is left at the nearest destination, and you
+// are put in the aircraft. Returns 1 for the airliner, 2 for the helicopter, 0 for a car destination.
+int teleport_any(World *w, int i, int *nextSlot) {
+    if (i < NDESTS) { teleport(w, i, nextSlot); return 0; }
+    const AirSpot *S = &AIRSPOTS[i - NDESTS];
+    int id = S->kind == AC_HELI ? w->heli : w->flyable;
+    if (id < 0) { teleport(w, S->car, nextSlot); return 0; }
+    teleport(w, S->car, nextSlot);
+    V3 p = airspot_pos(i - NDESTS);
+    w->air[id].pilot = 0;
+    world_move_aircraft(w, id, p.x, p.z, S->tdx, S->tdz);
+    hud_toast(S->name);
+    return S->kind == AC_HELI ? 2 : 1;
+}

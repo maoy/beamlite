@@ -101,6 +101,8 @@ static const float AP_NHANGAR[AP_NHANGARS][3] = {{-195, -150, 16.0f}, {-140, -95
 #define LG_TC_X1 440.0f
 #define LG_FRONT_Z0 156.0f              // the frontage road along both terminals
 #define LG_FRONT_Z1 168.0f
+#define LG_HELI_X 20.0f                 // the helicopter's spot on the apron, between the concourses
+#define LG_HELI_Z 385.0f
 #define LG_NGATES 5
 static const float LG_GATES[LG_NGATES][4] = {   // nose x, z, and the direction from nose to tail
     {-136, 250, -1, 0}, {-136, 305, -1, 0}, {196, 250, 1, 0}, {196, 305, 1, 0}, {391, 262, 1, 0}};

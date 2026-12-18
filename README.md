@@ -103,6 +103,10 @@ with ←/→ and Enter, the number keys, or a click. The game starts on a dry, s
 of the world and eleven places to jump to, including both ends of each town, the airport's runway
 and causeway, LaGuardia's runways and a stretch of open highway. Pick one with the arrows and
 Enter, or its number. **R** puts you back at the last place you started or teleported to. The
+last four entries, in blue, are for the aircraft: the airliner lined up on runway 09 at the airport
+or on runway 13 at LaGuardia, and the helicopter on the airport's helipad or on LaGuardia's apron.
+Pick one and the aircraft is brought there, you are put in it, and your car waits at that airfield's
+terminal. **R** then resets the aircraft to that spot, and **Tab** gets you back in it. The
 pictures are frames from the game itself and live in `assets/`; without them the screens fall back
 to a plain backdrop.
 
@@ -123,7 +127,8 @@ The airliner and the helicopter carry fuel too, shown on a gauge above the airsp
 engines burn it whenever they run: full throttle empties the tanks in about 20 minutes, and
 idling burns a fifth as fast. The helicopter's engine burns it while the rotor turns (about 12
 minutes at full collective). Run dry and the jets flame out, leaving you to glide; the helicopter's rotor winds down.
-A red-and-white airfield fuel truck waits on the airport's east apron, by the helipad. Drive it
+A red-and-white airfield fuel truck waits on the airport's east apron, by the helipad, and another
+on LaGuardia's apron, by the helicopter's spot there. Drive one
 within about 15 m of the airliner or the helicopter on the ground, stop, and press **E** to pump
 fuel across (the helicopter fills in about 8 seconds, the airliner in about 16). **R** also puts an
 aircraft back with full tanks.
@@ -217,7 +222,8 @@ Every test fails with a non-zero exit status, and says what was wrong.
   aircraft, ducks, damage and the police, each held to a range. It also writes wireframe snapshots
   (`build/test_physics pursuit` runs only the police pursuit check).
 - `tests/test_world.c`: every vehicle put at every teleport spot, the parked cars, traffic and the
-  aircraft rest unharmed; no land by the shore lies below the sea; street poles stop a slow car and
+  aircraft rest unharmed; the airliner and helicopter brought to each of their spots stand clear of
+  buildings and other aircraft, reset there, and the airliner has open runway ahead; no land by the shore lies below the sea; street poles stop a slow car and
   give way to a fast one.
 - `tests/test_audio.c`: every sound is rendered without opening an audio device and its level checked
   (`build/test_audio sounds.wav` also writes them all out to listen to).

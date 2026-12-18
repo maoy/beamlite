@@ -6,7 +6,10 @@
 float terrain_height(float x, float z);
 float sea_dist(float x, float z);       // metres out to sea from the shore (negative on land)
 void world_respawn_plane(World *w);     // put the flyable airliner back on the runway threshold
-void world_respawn_heli(World *w);      // put the helicopter back on its pad, rotor stopped
+void world_respawn_heli(World *w);
+// Bring aircraft i (the flyable airliner or the helicopter) to x, z, tail toward tdx, tdz: rebuilt there,
+// settled, full tanks. Its respawn point moves with it.
+void world_move_aircraft(World *w, int i, float x, float z, float tdx, float tdz);      // put the helicopter back on its pad, rotor stopped
 V3 terrain_normal(float x, float z);
 float building_mound(const World *w, int b, float x, float z);   // full height of building b's rubble pile above the ground at (x, z)
 // Stand every knocked-down building back up and clear the rubble. Vehicles caught inside a footprint

@@ -6,3 +6,4 @@ extern int ducksOn;   // "Find the ducks!" on the map menu: off unless the playe
 void set_road_rects(V3 p);
 void load_world(World *w, int *nextSlot);
 void teleport(World *w, int d, int *nextSlot);
+int teleport_any(World *w, int i, int *nextSlot);   // a menu entry: a place for the car, or an aircraft on a runway or pad

@@ -66,6 +66,43 @@ static void spawns(void) {
         airframe_update_frame(A);
         CHECK(A->nbroken == 0 && !A->c.exploded && vlen(vsub(A->c.n[0].p, n0)) < 0.5f, "aircraft %d does not stand: %d beams broken, moved %.2f m", i, A->nbroken, vlen(vsub(A->c.n[0].p, n0)));
     }
+    // Each place the flyable aircraft can be brought to: it stands there, clear of everything, and takes off from there on R.
+    for (int s = 0; s < NAIRSPOTS; s++) {
+        world_init(&W); W.ncars = 0;
+        const AirSpot *S = &AIRSPOTS[s];
+        int id = S->kind == AC_HELI ? W.heli : W.flyable;
+        V3 p = airspot_pos(s);
+        CHECK(id >= 0 && region_at(p.x, p.z) == S->reg, "%s: no aircraft, or not in its region", S->name);
+        if (id < 0) continue;
+        world_move_aircraft(&W, id, p.x, p.z, S->tdx, S->tdz);
+        Airframe *A = &W.air[id];
+        V3 n0 = A->c.n[0].p;
+        CHECK(fabsf(A->pos.x - p.x) < 40 && fabsf(A->pos.z - p.z) < 40 && A->fuel == 1.0f, "%s: not brought there with full tanks", S->name);
+        A->asleep = 0;
+        for (int k = 0; k < (int)(1.5f * SIM_HZ); k++) world_substep(&W, H);
+        airframe_update_frame(A);
+        CHECK(A->nbroken == 0 && !A->c.exploded && vlen(vsub(A->c.n[0].p, n0)) < 0.5f, "%s: does not stand (%d beams broken, moved %.2f m)", S->name, A->nbroken, vlen(vsub(A->c.n[0].p, n0)));
+        for (int b = 0; b < W.nbld; b++) {
+            const Building *B = &W.bld[b];
+            CHECK(A->c.bmax.x < B->mn.x || A->c.bmin.x > B->mx.x || A->c.bmax.z < B->mn.z || A->c.bmin.z > B->mx.z, "%s: overlaps building %d", S->name, b);
+        }
+        for (int j = 0; j < W.nplanes; j++) {
+            if (j == id) continue;
+            const Airframe *O = &W.air[j];
+            CHECK(A->c.bmax.x < O->c.bmin.x || A->c.bmin.x > O->c.bmax.x || A->c.bmax.z < O->c.bmin.z || A->c.bmin.z > O->c.bmax.z, "%s: overlaps aircraft %d", S->name, j);
+        }
+        world_respawn_plane(&W); world_respawn_heli(&W);
+        CHECK(fabsf(A->pos.x - p.x) < 40 && fabsf(A->pos.z - p.z) < 40, "%s: R does not put it back there", S->name);
+        if (S->kind == AC_AIRLINER) {                // the runway ahead is clear for a take-off run (1 km or to the end)
+            int clear = 1;
+            for (float d = 10; d < 1000 && clear; d += 4) {
+                float x = p.x - S->tdx * d, z = p.z - S->tdz * d;
+                if (region_at(x, z) != S->reg || road_at(x, z) != 4) break;
+                for (float off = -18; off <= 18; off += 6) clear &= !world_point_solid(&W, v3(x + S->tdz * off, terrain_height(x, z) + 3.0f, z - S->tdx * off));
+            }
+            CHECK(clear, "%s: something on the runway ahead", S->name);
+        }
+    }
 }
 
 // Traffic dealt around any destination must arrive unhurt too.

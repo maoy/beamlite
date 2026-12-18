@@ -8,8 +8,8 @@ int teleOpen, teleSel;
 void draw_teleport(const World *w) {
     float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
     DrawRectangle(0, 0, (int)sw, (int)sh, (Color){0, 0, 0, 140});
-    float pw = fminf(980, sw - 40), x0 = sw * 0.5f - pw * 0.5f, y0 = fmaxf(20, sh * 0.5f - 300);
-    hud_panel(x0, y0, pw, 600);
+    float pw = fminf(980, sw - 40), ph = 280 + TELE_ROWS * 40, x0 = sw * 0.5f - pw * 0.5f, y0 = fmaxf(20, sh * 0.5f - ph * 0.5f);
+    hud_panel(x0, y0, pw, ph);
     const char *title = "TELEPORT";
     slash(x0 + 24, y0 + 22, 6, 30, HUD_ORANGE);
     txt(title, x0 + 40, y0 + 18, 30, RAYWHITE);
@@ -32,9 +32,9 @@ void draw_teleport(const World *w) {
         DrawRectangleLinesEx(b, 1, (Color){255, 255, 255, 90});
         txt(R->name, b.x + 4, b.y + 4, 13, RAYWHITE);
     }
-    for (int d = 0; d < NDESTS; d++) {
-        V3 p = dest_pos(d);
-        DrawCircle((int)MX(p.x), (int)MY(p.z), d == teleSel ? 6 : 3.5f, d == teleSel ? HUD_ORANGE : (Color){255, 214, 60, 255});
+    for (int d = 0; d < NTELE; d++) {                       // places for the car in yellow, aircraft spots in blue
+        V3 p = tele_pos(d);
+        DrawCircle((int)MX(p.x), (int)MY(p.z), d == teleSel ? 6 : 3.5f, d == teleSel ? HUD_ORANGE : d < NDESTS ? (Color){255, 214, 60, 255} : (Color){120, 200, 255, 255});
     }
     V3 pp = w->cars[0].pos;
     DrawCircle((int)MX(pp.x), (int)MY(pp.z), 5, RAYWHITE); DrawCircleLines((int)MX(pp.x), (int)MY(pp.z), 8, RAYWHITE);
@@ -42,13 +42,13 @@ void draw_teleport(const World *w) {
     #undef MY
     // The list.
     float ly = my0 + mh + 20, colw = (pw - 48) * 0.5f;
-    for (int d = 0; d < NDESTS; d++) {
-        float lx = x0 + 24 + (d >= 6 ? colw : 0), yy = ly + (d % 6) * 40;
+    for (int d = 0; d < NTELE; d++) {
+        float lx = x0 + 24 + (d >= TELE_ROWS ? colw : 0), yy = ly + (d % TELE_ROWS) * 40;
         int sel = d == teleSel;
         if (sel) DrawRectangle((int)lx - 6, (int)yy - 6, (int)colw - 8, 34, (Color){255, 140, 32, 50});
         txt(TextFormat("%d", (d + 1) % 10), lx, yy, 20, d < 10 ? (sel ? HUD_ORANGE : HUD_DIM) : (Color){0, 0, 0, 0});
-        txt(DESTS[d].name, lx + 30, yy, 20, sel ? RAYWHITE : HUD_DIM);
+        txt(tele_name(d), lx + 30, yy, 20, sel ? RAYWHITE : d < NDESTS ? HUD_DIM : (Color){150, 200, 240, 255});
     }
     const char *hint = "UP / DOWN  choose      ENTER  go      1-9, 0  go straight there      ESC  back";
-    txt(hint, sw * 0.5f - txtw(hint, 16) * 0.5f, y0 + 600 - 34, 16, HUD_DIM);
+    txt(hint, sw * 0.5f - txtw(hint, 16) * 0.5f, y0 + ph - 34, 16, HUD_DIM);
 }

@@ -70,19 +70,25 @@ static void vehicle_keys(Game *g) {
 // The teleport menu: while it is up it takes the keys.
 static void teleport_keys(Game *g) {
     if (teleOpen) {
-        int go = -1;
-        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) teleSel = (teleSel + 1) % NDESTS;
-        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) teleSel = (teleSel + NDESTS - 1) % NDESTS;
-        if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) teleSel = teleSel < 6 ? fminf(teleSel + 6, NDESTS - 1) : teleSel;
-        if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) teleSel = teleSel >= 6 ? teleSel - 6 : teleSel;
-        for (int d = 0; d < NDESTS && d < 10; d++) if (IsKeyPressed(d == 9 ? KEY_ZERO : KEY_ONE + d)) go = d;
+        int go = -1, rows = TELE_ROWS;
+        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) teleSel = (teleSel + 1) % NTELE;
+        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) teleSel = (teleSel + NTELE - 1) % NTELE;
+        if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) teleSel = teleSel < rows ? (int)fminf(teleSel + rows, NTELE - 1) : teleSel;
+        if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) teleSel = teleSel >= rows ? teleSel - rows : teleSel;
+        for (int d = 0; d < NTELE && d < 10; d++) if (IsKeyPressed(d == 9 ? KEY_ZERO : KEY_ONE + d)) go = d;
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) go = teleSel;
         if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_M)) teleOpen = 0;
         else if (go >= 0) {
             if (player.flying == 1) { g->air->pilot = 0; g->air->thr = 0; g->air->brake = 1; }
             if (player.flying == 2) g->hel->pilot = 0;
             player.flying = 0; teleOpen = 0;
-            teleport(&g->world, go, &g->nextSlot);
+            int fly = teleport_any(&g->world, go, &g->nextSlot);
+            if (fly) {                                   // straight into the cockpit
+                Airframe *A = fly == 1 ? g->air : g->hel;
+                player.flying = fly; player.onFoot = 0; g->camYawOff = 0;
+                A->pilot = 1; A->thr = 0;
+                if (fly == 1) { A->brake = 1; A->flaps = 0.5f; }
+            }
         }
     } else if (IsKeyPressed(KEY_M) && !pickerOpen) { teleOpen = 1; teleSel = startDest; }
 }

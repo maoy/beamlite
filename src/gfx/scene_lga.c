@@ -87,7 +87,7 @@ static void jet_bridge(MeshB *m, V3 nose, V3 f, float wallDist) {
 void build_lga_extras(MeshB *m, const World *w) {
     for (int i = 0; i < w->nplanes; i++) {                  // jet bridges to the airliners at the gates
         const Plane *P = &w->planes[i];
-        if (P->kind != AC_AIRLINER || region_at(P->x, P->z) != REG_LGA) continue;
+        if (P->kind != AC_AIRLINER || i == w->flyable || region_at(P->x, P->z) != REG_LGA) continue;   // (not the one you fly, wherever it is)
         float px = P->x - rgX, pz = P->z - rgZ;
         jet_bridge(m, v3(px, lth(px, pz), pz), v3(-P->dx, 0, -P->dz), 6.0f);
     }
