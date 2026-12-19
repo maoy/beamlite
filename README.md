@@ -127,7 +127,8 @@ Traffic never runs dry.
 Filling stations can be wrecked. Clip a pump, a canopy pillar or the price sign at more than about
 13 km/h and it is smashed off its base (a pump spills a little burning fuel). Hit a pump hard (about
 37 km/h in the hatchback, 30 in the pickup, 22 in the semi or the fuel truck) and the whole station
-goes up. The fireball throws everything within about 20 m, folding the near side of any car, and
+goes up. The fireball throws everything within about 20 m, folding the near side of any car and
+knocking you flat if you are on foot nearby (further and for longer the closer you stood), and
 flattens the canopy, pumps and sign. The shop is blown in. The wreck burns for over a minute, and
 there is no fuel there until **U** rebuilds it. Blowing one up counts like hitting a car: stay at the
 scene, or the police come after you.

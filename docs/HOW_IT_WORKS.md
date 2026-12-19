@@ -61,7 +61,8 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   a pump. Past 3.6 m/s the part is smashed off; past 9.8 m/s on a pump, `sim/blast.c` blows the
   station: all its parts go, the kiosk's damage is set to its strength so it collapses the usual way,
   and every node within 22 m gets a kick away from the blast of 24 m/s × (1 − d/22)², so the near
-  side of a car moves more than the far side and it crumples. `gfx/stations.c` keeps each part's
+  side of a car moves more than the far side and it crumples. The player on foot gets a gentler kick
+  on the same falloff (`me_blast` in `game/walker.c`) and is knocked down for 2.5 to 5 s. `gfx/stations.c` keeps each part's
   vertex ranges in the city models so it can blank them without a rebuild, then adds a separate
   wreck model and the fire. The game stops fuelling there and, if the player did it, treats it like
   a hit-and-run (`law_crime`). Stopped with the car's centre beside a pump island,

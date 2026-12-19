@@ -18,6 +18,8 @@ int world_reset_buildings(World *w);    // (filling stations too) how many were 
 // Filling stations (sim/blast.c): smashed parts and blow-ups, decided each substep; a station set off.
 void world_update_stations(World *w, float h);
 void station_blow(World *w, int st, V3 at, int byPlayer);
+#define BLAST_R 22.0f                   // a station's blast reaches this far
+#define BLAST_DV 24.0f                  // its kick, in m/s, right at the centre; it falls off as (1 - d/R)^2
 int world_reset_stations(World *w);
 V3 duck_pos(const World *w, const Duck *d, float time);   // where to draw it now (rides a collapsing roof down, bobs afloat)
 // The unfound duck within reach of the player's vehicle (any node within DUCK_REACH m), else -1.

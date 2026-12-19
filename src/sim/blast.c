@@ -10,8 +10,6 @@
 // car counts at its speed and a 13 t truck at 1.7 times its speed.
 #define STN_KNOCK 3.6f             // smashes the part off its base (13 km/h in a car)
 #define STN_BLOW 9.8f              // a pump hit this hard goes up (about 37 km/h in the hatchback, 30 in the pickup, 22 in the fuel truck)
-#define BLAST_R 22.0f              // the blast reaches this far
-#define BLAST_DV 24.0f             // the kick, in m/s, right at the centre; it falls off as (1 - d/R)^2
 
 // The blast on one body: each node kicked away from the centre (and up) by how close it is, so the near
 // side of a car goes harder than the far side and it folds as it is thrown.

@@ -21,6 +21,7 @@
 #include "game/sound.h"
 #include "maps/stations.h"
 #include "game/state.h"
+#include "game/walker.h"
 #include "game/world_flow.h"
 #include "ui/hud.h"
 #include "ui/picker.h"
@@ -79,6 +80,7 @@ static void physics_and_damage(Game *g) {
     unsigned blown = stations_update_fx(&g->world, g->paused ? 0.0f : g->dt * (g->slowmo ? 0.2f : 1.0f));
     for (int st = 0; st < MAX_STATIONS; st++) {               // a filling station went up
         if (!(blown & (1u << st))) continue;
+        if (player.onFoot && !player.flying) me_blast(g->world.stn[st].blastP);
         if (g->world.stn[st].blownByPlayer) law_crime("YOU BLEW UP A FILLING STATION");
         else hud_toast("A FILLING STATION BLEW UP");
     }

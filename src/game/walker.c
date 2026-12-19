@@ -23,6 +23,20 @@ void me_place(const World *w, V3 p, float hdg) {
     player.walker.hdg = hdg; player.walker.phase = 0; player.walker.down = 0; player.walker.ground = 1;
     (void)w;
 }
+// The blast throws you like it throws a car (sim/blast.c), though not as hard: a person is not a
+// panel to fold, and 24 m/s would send you 50 m. Within a few metres you go a long way and stay down a while.
+void me_blast(V3 o) {
+    V3 d = vsub(vadd(player.walker.p, v3(0, 0.9f, 0)), o);
+    float dn = vlen(d);
+    if (dn >= BLAST_R) return;
+    float k = (1.0f - dn / BLAST_R) * (1.0f - dn / BLAST_R);
+    if (k < 0.03f) return;                                     // at the edge it is only a gust
+    V3 out = vnorm(v3(d.x, 0, d.z));
+    if (vlen(v3(d.x, 0, d.z)) < 0.1f) out = v3(1, 0, 0);
+    player.walker.v = vadd(vscale(out, 2.0f + 12.0f * k), v3(0, 2.5f + 6.0f * k, 0));
+    player.walker.p.y += 0.1f; player.walker.ground = 0;
+    player.walker.down = fmaxf(player.walker.down, 2.5f + 2.5f * k);
+}
 void me_update(World *w, float dt, float turn, float walk, int run, int jump) {
     if (dt <= 0) return;
     if (player.walker.down > 0) { player.walker.down -= dt; turn = walk = 0; jump = 0; run = 0; }
