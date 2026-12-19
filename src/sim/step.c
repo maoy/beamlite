@@ -116,4 +116,5 @@ void world_substep(World *w, float h) {
     for_active_cars(w, h, par_integrate, car_integrate_pass);
     if (w->nplanes) airframes_substep(w, h, 1);
     world_update_buildings(w, h);
+    world_update_stations(w, h);
 }

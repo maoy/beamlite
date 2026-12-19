@@ -16,7 +16,7 @@ V3 dest_pos(int d);
 // a runway, or the helicopter on a pad. tail is the direction from nose to tail; car is the DESTS entry
 // your car is left at while you fly.
 typedef struct { const char *name; int reg, kind; float x, z, tdx, tdz; int car; } AirSpot;
-#define NAIRSPOTS 4
+#define NAIRSPOTS 8
 extern const AirSpot AIRSPOTS[NAIRSPOTS];
 V3 airspot_pos(int s);
 #define NTELE (NDESTS + NAIRSPOTS)      // the teleport menu: the DESTS, then the AIRSPOTS

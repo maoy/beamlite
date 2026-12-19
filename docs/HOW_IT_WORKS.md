@@ -55,7 +55,16 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   an empty car coasts. The filling stations (`src/maps/stations.c`) sit off the highway's south
   kerb: their forecourts count as paved ground, the ground under them is graded level, region
   builders and trees keep off them, and pumps and canopy pillars are solid boxes that the renderer
-  draws as part of the station (`BOX_DRESSED`). Stopped with the car's centre beside a pump island,
+  draws as part of the station (`BOX_DRESSED`; `Box.stn` and `Box.part` say which station and which of
+  its nine parts). How hard a part is hit is the vehicle's closing speed into it times
+  (mass / 1.5 t)^(1/4). It is not the summed contact impulse, which keeps growing while a car leans on
+  a pump. Past 3.6 m/s the part is smashed off; past 9.8 m/s on a pump, `sim/blast.c` blows the
+  station: all its parts go, the kiosk's damage is set to its strength so it collapses the usual way,
+  and every node within 22 m gets a kick away from the blast of 24 m/s × (1 − d/22)², so the near
+  side of a car moves more than the far side and it crumples. `gfx/stations.c` keeps each part's
+  vertex ranges in the city models so it can blank them without a rebuild, then adds a separate
+  wreck model and the fire. The game stops fuelling there and, if the player did it, treats it like
+  a hit-and-run (`law_crime`). Stopped with the car's centre beside a pump island,
   E fills the tank (or the pickup's battery) over a few seconds. Aircraft have `Airframe.fuel`
   too: the airliner's engines burn it while they run (`sim/airliner.c`), the helicopter's while its
   engine drives the rotor (`sim/heli.c`), and without it there is no thrust and the rotor winds down.

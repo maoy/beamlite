@@ -62,6 +62,17 @@ void collide_static(World *w, Car *c) {
                     bd->hitP = vadd(bd->hitP, vscale(p, J)); bd->hitN = vadd(bd->hitN, vscale(n, J));
                     TREE_UNLOCK();
                 }
+                if (B->stn && vn < -BLD_HIT_SPEED) {        // a filling station's pump, pillar or sign: how hard it was hit
+                    // The vehicle's own closing speed (not this node's, which rings after the first touch),
+                    // counted for a bit more the heavier it is.
+                    float mass = c->def ? c->def->mass : 20000.0f;
+                    float hit = fmaxf(-vdot(c->vel, n), 0.0f) * sqrtf(sqrtf(mass / 1500.0f));
+                    TREE_LOCK();
+                    FuelStop *S = &w->stn[B->stn - 1];
+                    S->partHit[B->part] = fmaxf(S->partHit[B->part], hit); S->quiet = 0; S->touched = 1;
+                    if (c == &w->cars[0]) S->byPlayer = 1;
+                    TREE_UNLOCK();
+                }
                 contact_resolve(N, n, d[best], 0.4f);
             } else {
                 Tree *t = &w->tree[it - MAX_BOXES];

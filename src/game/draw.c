@@ -4,6 +4,7 @@
 #include "core/util.h"
 #include "gfx/aircraft_draw.h"
 #include "gfx/car_draw.h"
+#include "gfx/stations.h"
 #include "gfx/car_lights.h"
 #include "gfx/city.h"
 #include "gfx/crash_fx.h"
@@ -37,6 +38,7 @@ void draw_shadow_pass(Game *g) {
     if (post_shadow_begin(RV(g->playerAt), ENV, RV(AMB), RV(SUNC))) {
         depthOnly = 1;
         DrawModel(city, (Vector3){0, 0, 0}, 1.0f, WHITE);
+        draw_station_wrecks();
         draw_collapses(&g->world, (float)game_time());
         draw_trees(&g->world, g->cam.position);
         V3 eyeS = v3(g->cam.position.x, g->cam.position.y, g->cam.position.z);
@@ -73,6 +75,7 @@ void draw_scene(Game *g) {
         post_water_end();
     }
     DrawModel(city, (Vector3){0, 0, 0}, 1.0f, WHITE);
+    draw_station_wrecks();
     draw_collapses(&g->world, (float)game_time());
     draw_breaches(&g->world);
     draw_debris(g->cam.position);

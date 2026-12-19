@@ -14,7 +14,7 @@ Rect to_world(Rect r) { r.x0 += g_ox; r.x1 += g_ox; r.z0 += g_oz; r.z1 += g_oz; 
 static int add_box_w(World *w, V3 mn, V3 mx) {
     if (w->nbox >= MAX_BOXES) return -1;
     w->box[w->nbox].mn = mn; w->box[w->nbox].mx = mx;
-    w->box[w->nbox].bld = -1; w->box[w->nbox].dead = 0;
+    w->box[w->nbox].bld = -1; w->box[w->nbox].dead = 0; w->box[w->nbox].stn = w->box[w->nbox].part = 0;
     return w->nbox++;
 }
 int add_box(World *w, V3 mn, V3 mx) { return add_box_w(w, v3(mn.x + g_ox, mn.y, mn.z + g_oz), v3(mx.x + g_ox, mx.y, mx.z + g_oz)); }

@@ -47,7 +47,7 @@ xcode-select --install        # once, if you don't have the command line tools
 | E | fill up (or charge the electric pickup), stopped at a filling station's pump; in the fuel truck, refuel the airliner or helicopter beside you |
 | Z | sound on / off |
 | I | lights and siren on / off (police SUV) |
-| U | rebuild every knocked-down building (clears the rubble; anything parked on it is moved out) |
+| U | rebuild every knocked-down building and wrecked filling station (clears the rubble; anything parked on it is moved out) |
 | Tab | fly the airliner on the airport's runway, then the helicopter on its pad, then back to the car |
 | F | get out and walk (car slowed to a crawl, aircraft stopped on the ground); F again beside a car, the airliner or the helicopter gets you in |
 
@@ -103,8 +103,9 @@ with ←/→ and Enter, the number keys, or a click. The game starts on a dry, s
 of the world and eleven places to jump to, including both ends of each town, the airport's runway
 and causeway, LaGuardia's runways and a stretch of open highway. Pick one with the arrows and
 Enter, or its number. **R** puts you back at the last place you started or teleported to. The
-last four entries, in blue, are for the aircraft: the airliner lined up on runway 09 at the airport
-or on runway 13 at LaGuardia, and the helicopter on the airport's helipad or on LaGuardia's apron.
+last eight entries, in blue, are for the aircraft: the airliner lined up at either end of every
+runway (09 and 27 at the airport; 13, 31, 4 and 22 at LaGuardia), and the helicopter on the
+airport's helipad or on LaGuardia's apron.
 Pick one and the aircraft is brought there, you are put in it, and your car waits at that airfield's
 terminal. **R** then resets the aircraft to that spot, and **Tab** gets you back in it. The
 pictures are frames from the game itself and live in `assets/`; without them the screens fall back
@@ -122,6 +123,14 @@ one in each place, and three out in the country between them. Pull up beside a p
 **E** to fill up (or charge: every island has a charger at each end). It takes a few seconds and
 stops if you drive off. **Q** recovers the car with the fuel it had; **R** starts over with a full tank.
 Traffic never runs dry.
+
+Filling stations can be wrecked. Clip a pump, a canopy pillar or the price sign at more than about
+13 km/h and it is smashed off its base (a pump spills a little burning fuel). Hit a pump hard (about
+37 km/h in the hatchback, 30 in the pickup, 22 in the semi or the fuel truck) and the whole station
+goes up. The fireball throws everything within about 20 m, folding the near side of any car, and
+flattens the canopy, pumps and sign. The shop is blown in. The wreck burns for over a minute, and
+there is no fuel there until **U** rebuilds it. Blowing one up counts like hitting a car: stay at the
+scene, or the police come after you.
 
 The airliner and the helicopter carry fuel too, shown on a gauge above the airspeed. The airliner's
 engines burn it whenever they run: full throttle empties the tanks in about 20 minutes, and

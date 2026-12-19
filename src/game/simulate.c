@@ -12,6 +12,7 @@
 #include "gfx/shards.h"
 #include "gfx/skids.h"
 #include "gfx/spray.h"
+#include "gfx/stations.h"
 #include "gfx/tree_field.h"
 #include "game/destinations.h"
 #include "game/dev_hooks.h"
@@ -75,6 +76,12 @@ static void physics_and_damage(Game *g) {
         }
     update_destruction(&g->world, g->paused ? 0.0f : g->dt * (g->slowmo ? 0.2f : 1.0f));
     update_debris(&g->world, g->paused ? 0.0f : g->dt * (g->slowmo ? 0.2f : 1.0f));
+    unsigned blown = stations_update_fx(&g->world, g->paused ? 0.0f : g->dt * (g->slowmo ? 0.2f : 1.0f));
+    for (int st = 0; st < MAX_STATIONS; st++) {               // a filling station went up
+        if (!(blown & (1u << st))) continue;
+        if (g->world.stn[st].blownByPlayer) law_crime("YOU BLEW UP A FILLING STATION");
+        else hud_toast("A FILLING STATION BLEW UP");
+    }
 }
 
 // Fuel: warnings as it runs low and out, and filling up (or charging) at a station's pump with E.
@@ -131,7 +138,12 @@ static void fuel_stop(Game *g) {
     if (pc->fuel <= 0.0f && !warnedOut) { hud_toast(ev ? "BATTERY FLAT" : "OUT OF FUEL"); warnedOut = 1; }
     if (pc->fuel > 0.2f) warnedLow = 0;
     if (pc->fuel > 0.05f) warnedOut = 0;
-    int atPump = station_pump_near(pc->pos.x, pc->pos.z) >= 0 && vlen(pc->vel) < 1.0f;
+    int sp = station_pump_near(pc->pos.x, pc->pos.z);
+    if (sp >= 0 && g->world.stn[sp].blown) {                  // nothing to fill up from here until it is rebuilt (U)
+        if (vlen(pc->vel) < 1.0f) snprintf(fuelPrompt, sizeof fuelPrompt, "NO FUEL: THIS STATION IS WRECKED  [U] REBUILD");
+        filling = 0; return;
+    }
+    int atPump = sp >= 0 && vlen(pc->vel) < 1.0f;
     if (!atPump || pc->ctl.throttle != 0.0f) filling = 0;
     if (!atPump || pc->fuel >= 0.999f) return;
     if (!filling) {

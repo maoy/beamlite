@@ -2,7 +2,8 @@
 #pragma once
 #include "sim/car.h"
 
-typedef struct { V3 mn, mx; int bld; int dead; } Box;   // bld: the building it belongs to, -1 (plain concrete) or BOX_DRESSED; dead: knocked down
+typedef struct { V3 mn, mx; int bld; int dead; short stn, part; } Box;   // bld: the building it belongs to, -1 (plain concrete) or BOX_DRESSED; dead: knocked down
+                                                                       // stn: 1 + the filling station it is part of (0: none), part: which part (STN_*)
 #define BOX_DRESSED -2      // a box drawn as part of something else (a filling station's pumps and pillars)
 
 // Buildings collide as their box; the rest of this is for the renderer.
@@ -31,6 +32,23 @@ typedef struct {
 // or (collapse = 1) building `bld` starting to come down.
 typedef struct { int bld; V3 p, n; float imp; int collapse; } BldEvent;
 #define MAX_BLD_EVENTS 64
+
+// Filling stations can be wrecked (see sim/blast.c). Each has nine solid parts: four pumps, four canopy
+// pillars and the price sign's post. A hard enough knock smashes a part off its base; a hard hit on a
+// pump blows the whole station up.
+enum { STN_PUMP0 = 0, STN_PILLAR0 = 4, STN_SIGN = 8, STN_PARTS = 9 };
+#define MAX_STATIONS 8
+typedef struct {
+    float partHit[STN_PARTS];   // how hard each part was hit in the crash under way: closing speed (m/s), mass-weighted
+    float quiet;                // time since the last contact
+    int touched;                // a crash is under way
+    int byPlayer;               // the player's car was in on the crash under way
+    unsigned gone;              // parts smashed off (bit per part)
+    unsigned goneNew;           // ... since the renderer last took them
+    int blown, blastNew;        // blown up; and the renderer and game have not yet seen it
+    int blownByPlayer;
+    V3 blastP;                  // where it went off
+} FuelStop;
 
 // Trees collide as a vertical trunk cylinder. Thin ones snap and fall when hit hard enough.
 enum { TREE_CONIFER, TREE_BROADLEAF, TREE_POLE };     // a pole is a street lamp: a thin steel post that shears off
@@ -146,6 +164,7 @@ typedef struct {
     int flyable;                // the airliner on the runway the player can fly, or -1
     int heli;                   // the helicopter on the helipad, or -1
     Duck duck[MAX_DUCKS]; int nduck;
+    FuelStop stn[MAX_STATIONS];  // the filling stations' state (maps/stations.c places them)
     // Uniform grid (CSR) of static obstacles: item < MAX_BOXES is a box, otherwise a tree.
     int gridStart[GRID_NX * GRID_NZ + 1];
     int gridItem[MAX_GRID_ITEMS];

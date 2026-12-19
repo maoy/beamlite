@@ -27,9 +27,14 @@ V3 dest_pos(int d) {
     return v3(D->x + ox, 0, D->z + oz);
 }
 const AirSpot AIRSPOTS[NAIRSPOTS] = {
+    // The airliner at either end of every runway, nose down the runway (the number is the heading it takes off on).
     {"THE AIRPORT  -  AIRLINER, RUNWAY 09", REG_AIRPORT, AC_AIRLINER, AP_RWY_X0 + 46.0f, 0.5f * (AP_RWY_Z0 + AP_RWY_Z1), -1, 0, 4},
-    {"THE AIRPORT  -  HELICOPTER, HELIPAD", REG_AIRPORT, AC_HELI, AP_HELI_X, AP_HELI_Z, -1, 0, 4},
+    {"THE AIRPORT  -  AIRLINER, RUNWAY 27", REG_AIRPORT, AC_AIRLINER, AP_RWY_X1 - 46.0f, 0.5f * (AP_RWY_Z0 + AP_RWY_Z1), 1, 0, 4},
     {"LAGUARDIA  -  AIRLINER, RUNWAY 13", REG_LGA, AC_AIRLINER, LG_R1_X0 + 46.0f, 0.5f * (LG_R1_Z0 + LG_R1_Z1), -1, 0, 7},
+    {"LAGUARDIA  -  AIRLINER, RUNWAY 31", REG_LGA, AC_AIRLINER, LG_R1_X1 - 46.0f, 0.5f * (LG_R1_Z0 + LG_R1_Z1), 1, 0, 7},
+    {"LAGUARDIA  -  AIRLINER, RUNWAY 4", REG_LGA, AC_AIRLINER, 0.5f * (LG_R2_X0 + LG_R2_X1), LG_R2_Z0 + 46.0f, 0, -1, 7},
+    {"LAGUARDIA  -  AIRLINER, RUNWAY 22", REG_LGA, AC_AIRLINER, 0.5f * (LG_R2_X0 + LG_R2_X1), LG_R2_Z1 - 46.0f, 0, 1, 7},
+    {"THE AIRPORT  -  HELICOPTER, HELIPAD", REG_AIRPORT, AC_HELI, AP_HELI_X, AP_HELI_Z, -1, 0, 4},
     {"LAGUARDIA  -  HELICOPTER, APRON", REG_LGA, AC_HELI, LG_HELI_X, LG_HELI_Z, -1, 0, 7},
 };
 V3 airspot_pos(int s) {

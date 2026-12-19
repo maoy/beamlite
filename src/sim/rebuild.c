@@ -44,5 +44,5 @@ int world_reset_buildings(World *w) {
     }
     g_nmound = 0;
     w->bldDown = 0; w->nbev = 0;
-    return n;
+    return n + world_reset_stations(w);
 }

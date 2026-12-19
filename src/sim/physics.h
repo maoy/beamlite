@@ -14,7 +14,11 @@ V3 terrain_normal(float x, float z);
 float building_mound(const World *w, int b, float x, float z);   // full height of building b's rubble pile above the ground at (x, z)
 // Stand every knocked-down building back up and clear the rubble. Vehicles caught inside a footprint
 // are moved out to the nearest side. Returns how many buildings came back.
-int world_reset_buildings(World *w);
+int world_reset_buildings(World *w);    // (filling stations too) how many were down
+// Filling stations (sim/blast.c): smashed parts and blow-ups, decided each substep; a station set off.
+void world_update_stations(World *w, float h);
+void station_blow(World *w, int st, V3 at, int byPlayer);
+int world_reset_stations(World *w);
 V3 duck_pos(const World *w, const Duck *d, float time);   // where to draw it now (rides a collapsing roof down, bobs afloat)
 // The unfound duck within reach of the player's vehicle (any node within DUCK_REACH m), else -1.
 // The player then presses Y to collect it.

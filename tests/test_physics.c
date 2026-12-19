@@ -1,6 +1,7 @@
 // Headless physics checks + wireframe snapshots (PPM) — not part of the game build.
 #include "../src/sim/physics.h"
 #include "../src/sim/traffic.h"
+#include "../src/maps/stations.h"
 #include "check.h"
 #include <stdio.h>
 #include <string.h>
@@ -631,6 +632,52 @@ pursuit:
         CHECK(fabsf(used - 10.0f / 1200.0f) < 0.002f, "the airliner should burn fuel at full throttle (used %.4f)", used);
         CHECK(rolled < 2.0f, "a dry airliner should get no thrust (rolled %.1f m)", rolled);
         CHECK(Hc->rpm < 0.01f, "a dry helicopter's rotor should not spool up (%.2f)", Hc->rpm);
+    }
+    {   // Filling stations: a nudge leaves a pump standing, a knock smashes it, a hard hit blows the station up.
+        const int st = 2;                                       // the town's
+        V3 pump = station_part_pos(st, 1);                      // west island, east pump
+        float res[3]; unsigned gone[3]; int blown[3];
+        const float kmh[3] = {8, 22, 50};
+        for (int k = 0; k < 3; k++) {
+            world_init(&W); W.ncars = 1;
+            const VehicleDef *D = vehicle_def(VEH_HATCH);
+            float x0 = pump.x - 9.0f;
+            car_build_vehicle(&W.cars[0], VEH_HATCH, v3(x0, terrain_height(x0, pump.z) + D->spawnH, pump.z), 0, v3(.5f, .5f, .5f));
+            run(0.5f, (Controls){0, 0, 0, 1});
+            for (int i = 0; i < W.cars[0].nn; i++) W.cars[0].n[i].v = v3(kmh[k] / 3.6f, 0, 0);
+            // A parked car in the next lane, beside the same island, and one out on the highway well away.
+            W.ncars = 3;
+            float nx = STATION_X[st] - ST_ISLAND_DX, nz = ST_ISLAND_Z + 3.5f, fx = STATION_X[st] - 60.0f;
+            car_build_vehicle(&W.cars[1], VEH_PICKUP, v3(nx, terrain_height(nx, nz) + vehicle_def(VEH_PICKUP)->spawnH, nz), 0, v3(.5f, .5f, .5f));
+            car_build_vehicle(&W.cars[2], VEH_PICKUP, v3(fx, terrain_height(fx, -3.5f) + vehicle_def(VEH_PICKUP)->spawnH, -3.5f), 0, v3(.5f, .5f, .5f));
+            for (int c = 1; c < 3; c++) W.cars[c].ctl = (Controls){0, 0.6f, 0, 1};
+            run(0.2f, (Controls){0, 0, 0, 0});
+            V3 far0 = W.cars[2].pos;
+            run(3.0f, (Controls){0, 0, 0, 0});
+            for (int c = 0; c < 3; c++) { car_update_frame(&W.cars[c]); car_update_damage(&W.cars[c]); }
+            gone[k] = W.stn[st].gone; blown[k] = W.stn[st].blown; res[k] = W.cars[1].damage;
+            if (k == 2) {
+                int dead = 0, parts = 0, kiosk = -1;
+                for (int b = 0; b < W.nbox; b++) if (W.box[b].stn == st + 1) { parts++; dead += W.box[b].dead; }
+                for (int b = 0; b < W.nbld; b++) if (W.bld[b].kind == BLD_KIOSK && fabsf(0.5f * (W.bld[b].mn.x + W.bld[b].mx.x) - STATION_X[st]) < ST_HALF) kiosk = b;
+                CHECK(parts == STN_PARTS && dead == parts, "a blown station should lose all its parts (%d of %d)", dead, parts);
+                CHECK(kiosk >= 0 && W.bld[kiosk].collapsed, "a blown station's shop should come down");
+                CHECK(W.cars[1].damage > 5.0f, "the blast should wreck a car beside the pumps (damage %.1f%%)", W.cars[1].damage);
+                CHECK(vlen(vsub(W.cars[2].pos, far0)) < 0.5f && W.cars[2].damage < 1.0f, "the blast should not reach a car 60 m off (moved %.2f m, %.1f%%)", vlen(vsub(W.cars[2].pos, far0)), W.cars[2].damage);
+                CHECK(W.stn[st].blownByPlayer, "the player's car set it off");
+                for (int other = 0; other < NSTATIONS; other++) if (other != st) CHECK(!W.stn[other].blown && !W.stn[other].gone, "station %d should be untouched", other);
+                int n = world_reset_buildings(&W);
+                int live = 0;
+                for (int b = 0; b < W.nbox; b++) if (W.box[b].stn == st + 1) live += !W.box[b].dead;
+                CHECK(n >= 2 && !W.stn[st].blown && !W.stn[st].gone && live == STN_PARTS && !W.bld[kiosk].collapsed, "U should rebuild the station (%d parts standing)", live);
+            }
+        }
+        printf("stations: hatchback into a pump at 8 km/h: parts gone %x, blown %d; at 22 km/h: %x, %d; at 50 km/h: %x, %d (car by the pumps %.0f%% damaged)\n",
+               gone[0], blown[0], gone[1], blown[1], gone[2], blown[2], res[2]);
+        CHECK(!gone[0] && !blown[0], "a nudge should leave the pump standing");
+        CHECK((gone[1] & 15u) && !blown[1], "a knock at 22 km/h should smash the pump, not blow the station");
+        CHECK(blown[2] && gone[2] == (1u << STN_PARTS) - 1, "a hit at 50 km/h should blow the station up");
+        CHECK(res[0] < 1.0f && res[1] < 1.0f, "a car by the pumps should be unhurt unless the station blows");
     }
     return check_summary("physics");
 }

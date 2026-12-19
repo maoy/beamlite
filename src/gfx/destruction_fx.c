@@ -8,6 +8,7 @@
 #include "gfx/screens.h"
 #include "gfx/city.h"
 #include "gfx/crash_fx.h"
+#include "gfx/stations.h"
 
 // Buildings breach and collapse (sim/step.c decides when). Here: holes punched in walls, chunks of
 // masonry thrown out, the building sinking into its own dust, and the rubble pile that replaces it.
@@ -217,6 +218,7 @@ void destruction_reset(void) {
     }
     for (int i = 0; i < MAX_DEBRIS; i++) debris[i].alive = 0;
     breachCount = breachHead = 0;
+    stations_fx_reset();
 }
 
 // Dust rolling out from the foot of the building (and a taller cloud for tall buildings).
