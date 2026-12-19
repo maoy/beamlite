@@ -7,7 +7,8 @@ const char *DEPTH_FS = "#version 330\nout vec4 finalColor;\nvoid main() { finalC
 
 // Ambient occlusion from the depth buffer (half resolution, blurred afterwards).
 const char *AO_FS = GLSL SKY_GLSL
-    "float linz(float d) { float z = d * 2.0 - 1.0; return 2.0 * 0.1 * 9000.0 / (9000.1 - z * 8999.9); }\n"
+    "uniform float zNear;\n"                                    // the near clip plane (post_set_near); far is 9000
+    "float linz(float d) { float z = d * 2.0 - 1.0; return 2.0 * zNear * 9000.0 / (9000.0 + zNear - z * (9000.0 - zNear)); }\n"
     "void main() {\n"
     "  vec2 uv = fragTexCoord;\n"
     "  float d = texture(depthTex, uv).r;\n"
@@ -93,7 +94,8 @@ const char *SSR_FS = GLSL SKY_GLSL
     "uniform int nRoads, nHighway;\n"
     "uniform vec4 broadway;\n"                                   // x0 at z0, dx/dz, horizontal half-width, z0 ...
     "uniform vec2 broadwayZ;\n"                                  // ... and its z range (empty range = none)
-    "float linz(float d) { float z = d * 2.0 - 1.0; return 2.0 * 0.1 * 9000.0 / (9000.1 - z * 8999.9); }\n"
+    "uniform float zNear;\n"                                    // the near clip plane (post_set_near); far is 9000
+    "float linz(float d) { float z = d * 2.0 - 1.0; return 2.0 * zNear * 9000.0 / (9000.0 + zNear - z * (9000.0 - zNear)); }\n"
     "float surface(vec2 p) {\n"      // 1 asphalt, 0.6 pavement, 0.22 anything else
     "  float s = 0.10;\n"
     "  if (p.y > broadwayZ.x && p.y < broadwayZ.y && abs(p.x - broadway.x - broadway.y * (p.y - broadway.w)) < broadway.z) return 0.9;\n"

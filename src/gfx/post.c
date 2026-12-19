@@ -18,6 +18,7 @@ static Shader shEmissive, shAtmos, shSSR, shComposite, shBright, shBlur, shFinal
 static int locIntensity, locAtmos[U_COUNT], locSSR[U_COUNT], locWet, locRain, locRoads, locNRoads, locNHighway, locRefl;
 static int locBrightTexel, locBrightThr, locBlurStep, locFinal[6];
 static RenderTexture2D scene, hdr, hdr2, refl[2], bl[3][2], aoRT[2];
+static Shader shMarkings;
 static Shader shPaint, shDepth, shAO, shWater, shCity, shTerrain, shFoliage;
 static int locTerrain[U_COUNT], locTerrainTint;
 static int locCity[U_COUNT], locCityNight;
@@ -26,6 +27,7 @@ static int locPaint[U_COUNT], locPaintAmb, locPaintSun, locPaintGround, locPaint
 static int locShMap, locShVP, locShAmb, locShSun, locShOn, locShTexel, locAoTex, locAoOn;
 static RenderTexture2D shadowRT;
 static Matrix lightVP;
+static float zNear = NEAR_PLANE;          // post_set_near
 static int shadowReady, shadowDrawn, aoEnabled = 1, shadowsEnabled = 1;
 static Vector3 shadowAmb, shadowSun;
 static int curW, curH;
@@ -87,6 +89,12 @@ static void ensure_targets(void) {
     curW = w; curH = h;
 }
 
+void post_set_near(float n) {
+    zNear = n;
+    rlSetClipPlanes(zNear, FAR_PLANE);
+    SetShaderValue(shAO, GetShaderLocation(shAO, "zNear"), &zNear, SHADER_UNIFORM_FLOAT);       // they turn depth back into distance
+    SetShaderValue(shAtmos, GetShaderLocation(shAtmos, "zNear"), &zNear, SHADER_UNIFORM_FLOAT);
+}
 void post_init(void) {
     rlSetClipPlanes(NEAR_PLANE, FAR_PLANE);
     shEmissive = LoadShaderFromMemory(NULL, EMISSIVE_FS);
@@ -101,6 +109,7 @@ void post_init(void) {
     shFinal = LoadShaderFromMemory(NULL, FINAL_FS);
     locIntensity = GetShaderLocation(shEmissive, "intensity");
     shPaint = LoadShaderFromMemory(PAINT_VS, PAINT_FS);
+    shMarkings = LoadShaderFromMemory(MARKINGS_VS, MARKINGS_FS);
     shDepth = LoadShaderFromMemory(NULL, DEPTH_FS);
     shAO = LoadShaderFromMemory(NULL, AO_FS);
     shCity = LoadShaderFromMemory(CITY_VS, CITY_FS);
@@ -264,6 +273,7 @@ Shader post_foliage_shader(void) { return shFoliage; }
 
 // The ground shader: terrain models use it as their material; set its uniforms once a frame.
 Shader post_terrain_shader(void) { return shTerrain; }
+Shader post_markings_shader(void) { return shMarkings; }
 void post_set_terrain(const Env *e, float time) {
     BeginShaderMode(shTerrain);
     set_sky_uniforms(shTerrain, locTerrain, e, time);
@@ -293,11 +303,16 @@ Shader post_water_shader(void) { return shWater; }
 int post_shadow_begin(Vector3 focus, const Env *e, Vector3 bakeAmb, Vector3 bakeSun) {
     static int tick;
     static const Env *lastEnv;
+    static Vector3 lastFocus;
     shadowAmb = bakeAmb; shadowSun = bakeSun;
     if (!shadowReady || !shadowsEnabled) { shadowDrawn = 0; return 0; }
-    // Refresh the map every other frame; in between, the previous map (and its matrix) still holds.
-    if (shadowDrawn && lastEnv == e && (tick++ & 1)) return 0;
-    lastEnv = e;
+    // Refresh the map every other frame while the focus is all but still; in between, the previous map
+    // (and its matrix) still holds. Once it is moving, every frame: a map a frame old has the casters
+    // where they were, so at flying speed (2 m a frame) the aircraft's shadow on itself and the shadows
+    // round it would jump back and forth between two places, 30 times a second.
+    int moved = Vector3Distance(focus, lastFocus) > 0.5f;
+    if (shadowDrawn && lastEnv == e && !moved && (tick++ & 1)) return 0;
+    lastEnv = e; lastFocus = focus;
     Vector3 L = Vector3Normalize(e->sunDir);
     Vector3 up = fabsf(L.y) > 0.95f ? (Vector3){1, 0, 0} : (Vector3){0, 1, 0};
     Vector3 rx = Vector3Normalize(Vector3CrossProduct(up, L)), ry = Vector3CrossProduct(L, rx);
@@ -326,7 +341,7 @@ void post_shadow_end(void) {
     rlEnableBackfaceCulling();
     EndMode3D();
     EndTextureMode();
-    rlSetClipPlanes(NEAR_PLANE, FAR_PLANE);
+    rlSetClipPlanes(zNear, FAR_PLANE);
 }
 int post_shadow_active(void) { return shadowDrawn; }
 Shader post_depth_shader(void) { return shDepth; }

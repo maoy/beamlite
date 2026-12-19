@@ -190,7 +190,9 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   and darker toward its heart. Broadleaf trees are white oaks, wide as they are tall; firs are
   whorls of drooping boughs; the airport grows umbrella pines. Three variants of each are mixed.
 - **Sun shadows**: a 2048² shadow map, an orthographic view down the sun's rays covering 60 m
-  either side of your car, refreshed every other frame. Buildings, trees, vehicles and airliners
+  either side of your car. It is redrawn every other frame while you are almost still, and every
+  frame once you are moving: a map one frame old puts moving shadows a frame behind, which at flying
+  speed makes them jump back and forth. Buildings, trees, vehicles and airliners
   cast. The post pass looks each pixel up in it. Because the world's sunlight is baked into its
   colours, a shadowed pixel is scaled back to its ambient-only share, using a normal rebuilt from
   depth. Soft edges come from six rotated samples.
@@ -198,7 +200,14 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   hemisphere over each pixel), blurred, and multiplied in. It darkens creases, wheel arches and
   where things meet the ground. **F2** turns shadows and occlusion off together.
 - **Rendering** (`src/gfx/post.c`, `src/gfx/shaders/`): the world is drawn into a half-float HDR buffer with a depth
-  texture. A post pass rebuilds each pixel's world position from depth, then draws the sky
+  texture. The near clip plane is 0.1 m on the ground. From the flight chase camera it is up to 4 m
+  (kept under half the camera's height), and 0.5 m in the airliner's nose view (`frame_near` in
+  `game/draw.c`). The depth buffer's precision scales with it: at 0.1 m, layers a few centimetres
+  apart, like runway paint and the trim on a hangar wall, fight for the same depth beyond a few
+  hundred metres and flicker. The shaders that turn depth back into distance take the near plane
+  as `zNear`. Ground paint is drawn with its own shader (`MARKINGS_FS`). Each stripe carries its
+  width, and one thinner than about a pixel and a half on screen is faded to the share of the
+  pixel it covers, so distant runway lines do not blink as the camera moves. A post pass rebuilds each pixel's world position from depth, then draws the sky
   (gradient, sun, procedural clouds) behind everything and blends exponential height fog over it.
   Bright areas are blurred at three resolutions for bloom. Last comes edge-directed
   anti-aliasing, ACES tone mapping, a cool-shadow/warm-highlight colour grade, a vignette and

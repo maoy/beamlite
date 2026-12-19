@@ -145,3 +145,27 @@ const char *PAINT_FS = GLSL SKY_GLSL
     "  }\n"
     "  finalColor = vec4(pow(max(lin, 0.0), vec3(1.0 / 2.2)), 1.0);\n"
     "}\n";
+
+// Paint on the ground (gfx/markings.c). Its vertex alpha says how wide the stripe is and along which
+// world axis: 1..126 across x, 129..254 across z, in 2 cm steps; 0, 128 and 255 (paint laid any other way) never fade. A stripe that
+// covers less than a pixel and a half on screen is faded to what it covers, so distant runway lines
+// thin out smoothly instead of landing on a pixel row one frame and between rows the next.
+const char *MARKINGS_VS =
+    "#version 330\n"
+    "in vec3 vertexPosition; in vec4 vertexColor;\n"
+    "uniform mat4 mvp;\n"
+    "out vec4 fragColor; out vec3 fragPos;\n"
+    "void main() { fragColor = vertexColor; fragPos = vertexPosition; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
+const char *MARKINGS_FS =
+    "#version 330\n"
+    "in vec4 fragColor; in vec3 fragPos;\n"
+    "out vec4 finalColor;\n"
+    "void main() {\n"
+    "  float code = floor(fragColor.a * 255.0 + 0.5), cov = 1.0;\n"
+    "  if (code > 0.5 && code < 254.5 && abs(code - 128.0) > 0.5) {\n"
+    "    float a = code < 128.0 ? fragPos.x : fragPos.z, w = 0.02 * mod(code, 128.0);\n"
+    "    float px = w / max(length(vec2(dFdx(a), dFdy(a))), 1e-6);\n"   // how many pixels the stripe spans
+    "    cov = clamp(px / 1.5, 0.0, 1.0);\n"
+    "  }\n"
+    "  finalColor = vec4(fragColor.rgb, cov);\n"
+    "}\n";

@@ -36,7 +36,8 @@ void post_set_emissive(float intensity);        // ...and its intensity
 void post_paint_begin(const Env *e, Vector3 bakeAmb, Vector3 bakeSun, float time);
 void post_paint_end(void);
 Shader post_water_shader(void);                 // for the sea mesh (uniforms come from post_water_begin)
-Shader post_city_shader(void);                  // per-pixel building facades (see gfx/shaders/city.c); for the city models
+Shader post_city_shader(void);
+Shader post_markings_shader(void);                // ground paint, faded where a stripe is thinner than a pixel (gfx/markings.c)                  // per-pixel building facades (see gfx/shaders/city.c); for the city models
 void post_set_city(const Env *e, float time);
 Shader post_foliage_shader(void);               // alpha cut-out leaf cards; for the tree models
 Shader post_terrain_shader(void);               // per-pixel ground (grass, rock, woodland); for the terrain models
@@ -49,6 +50,9 @@ void post_water_end(void);
 // (depth only) and call post_shadow_end. post_shadow_active: shadows are in effect this frame.
 int post_shadow_begin(Vector3 focus, const Env *e, Vector3 bakeAmb, Vector3 bakeSun);
 void post_shadow_end(void);
+// The near clip plane for the scene (far stays 9000 m). It sets the depth buffer's precision: a near plane
+// ten times further gives ten times finer depth everywhere, so set it as far out as the camera allows.
+void post_set_near(float zNear);
 int post_shadow_active(void);
 Shader post_depth_shader(void);
 void post_set_quality(int shadows, int ao);     // toggle sun shadows / ambient occlusion

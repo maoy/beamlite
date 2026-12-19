@@ -30,8 +30,22 @@
 #include "ui/picker.h"
 #include "ui/teleport.h"
 
+// The near clip plane for this frame's camera. The depth buffer's precision goes with it, and at the
+// usual 0.1 m things a few centimetres apart (runway paint on the tarmac, trim on a wall) fight
+// for the same depth beyond a few hundred metres and flicker as the camera moves. That is what you
+// see from an aircraft. The chase cameras are tens of metres from anything, so the plane can go
+// out to a few metres: never more than half the camera's height above the ground, so the ground
+// just below stays in view.
+static float frame_near(const Game *g) {
+    if (!player.flying) return 0.1f;
+    if (g->camMode) return player.flying == 1 ? 0.5f : 0.1f;       // the airliner's nose; the helicopter's seat is in a cockpit
+    float h = g->cam.position.y - fmaxf(lth(g->cam.position.x, g->cam.position.z), AP_SEA_Y);
+    return clampf(0.5f * h, 0.1f, player.flying == 1 ? 4.0f : 1.0f);
+}
+
 // The sun shadow map: the casters, seen from the sun.
 void draw_shadow_pass(Game *g) {
+    post_set_near(frame_near(g));
     post_set_quality(g->fancy, g->fancy);
     post_set_city(ENV, (float)game_time());
     post_set_terrain(ENV, (float)game_time());
@@ -66,7 +80,12 @@ void draw_scene(Game *g) {
         rlDrawRenderBatchActive();
         glDisable(GL_POLYGON_OFFSET_FILL);
     }
-    if (hasMarkings) DrawModel(markings, (Vector3){0, 0, 0}, 1.0f, WHITE);
+    if (hasMarkings) {                               // blended by how much of a pixel a stripe covers; the ground's alpha (its "may be wet" flag) kept
+        rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE, RL_FUNC_ADD, RL_FUNC_ADD);
+        BeginBlendMode(BLEND_CUSTOM_SEPARATE);
+        DrawModel(markings, (Vector3){0, 0, 0}, 1.0f, WHITE);
+        EndBlendMode();
+    }
     rlDisableBackfaceCulling();
     post_begin_objects();
     if (hasSea) {                                    // the sea

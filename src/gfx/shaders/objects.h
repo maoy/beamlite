@@ -6,3 +6,4 @@ extern const char *EMISSIVE_FS;
 extern const char *BILLBOARD_FS;
 extern const char *PAINT_VS;
 extern const char *PAINT_FS;
+extern const char *MARKINGS_VS, *MARKINGS_FS;

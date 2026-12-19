@@ -56,6 +56,7 @@ void hooks_start(Game *g) {
         g->help = 0;
         if (fly) { player.flying = fly; Airframe *A = &g->world.air[fly == 1 ? g->world.flyable : g->world.heli]; A->pilot = 1; if (fly == 1) A->flaps = 0.5f; }
     }
+    if (hooks.prof && getenv("BEAMLITE_WEATHER")) weather = atoi(getenv("BEAMLITE_WEATHER")) % WEATHER_COUNT;   // (also without BEAMLITE_MAP)
     if (hooks.prof && !getenv("BEAMLITE_PROF_VSYNC")) SetTargetFPS(0);
     if (hooks.prof && getenv("BEAMLITE_PROF_DAY")) set_env(1);
     if (hooks.prof && getenv("BEAMLITE_FOOT")) {             // scripted runs: start out of the car, beside it
