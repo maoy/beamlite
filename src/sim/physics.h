@@ -21,6 +21,14 @@ void station_blow(World *w, int st, V3 at, int byPlayer);
 #define BLAST_R 22.0f                   // a station's blast reaches this far
 #define BLAST_DV 24.0f                  // its kick, in m/s, right at the centre; it falls off as (1 - d/R)^2
 int world_reset_stations(World *w);
+// Throws and crushes everything within R of o: each node kicked away (and up) by dv * (1 - d/R)^2.
+void world_blast(World *w, V3 o, float R, float dv);
+// Aircraft: hitting anything while doing over 120 kt sets the fuel off (checked from sim/airframes.c).
+#define AC_BLOW_SPEED 61.7f             // 120 kt, in m/s
+#define AC_HIT_DV 5.0f                  // a hit: the speed changes this much within a tenth of a second (about 5 g) ...
+#define AC_HIT_BEAMS 3.0f               // ... or this many more beams snap ...
+#define AC_HIT_CONTACT 12.0f            // ... or it meets a car or another aircraft this fast
+void airframe_check_blow(World *w, Airframe *A, float dt);
 V3 duck_pos(const World *w, const Duck *d, float time);   // where to draw it now (rides a collapsing roof down, bobs afloat)
 // The unfound duck within reach of the player's vehicle (any node within DUCK_REACH m), else -1.
 // The player then presses Y to collect it.

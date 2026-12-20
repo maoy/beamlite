@@ -356,18 +356,51 @@ int main(int argc, char **argv) {
             if (liftoff < 0 && A->agl > 2.0f) liftoff = A->pos.x - x0;
             if (A->airspeed > vmax) vmax = A->airspeed;
         }
-        printf("airliner flight: lift-off after %.0f m; 40 s in: %.0f m up, %.0f m/s, climbing %.1f m/s, bent beams %d, wrecked %d\n",
-               liftoff, A->pos.y, A->airspeed, A->vel.y, airframe_damaged_beams(A), A->wrecked);
+        printf("airliner flight: lift-off after %.0f m; 40 s in: %.0f m up, %.0f m/s, climbing %.1f m/s, bent beams %d, wrecked %d, blew up %d\n",
+               liftoff, A->pos.y, A->airspeed, A->vel.y, airframe_damaged_beams(A), A->wrecked, A->blown);
         BETWEEN(liftoff, 300.0f, 900.0f);            // m of runway
         CHECK(A->pos.y > 150.0f && A->airspeed > 60.0f && A->vel.y > 0 && !A->wrecked && airframe_damaged_beams(A) < 10, "the airliner should climb out cleanly");
+        CHECK(!A->blown, "rolling down the runway past 120 kt is not a crash");
         for (t = 0; t < (int)(25 * SIM_HZ) && !A->c.exploded; t++) {
             float pitch = asinf(A->fwd.y);
             A->thr = 0.3f; A->pitch = fminf(fmaxf((-0.9f - pitch) * 6.0f, -1), 1);
             world_substep(&W, H);
         }
-        printf("airliner steep dive: wrecked %d, snapped beams %d, speed now %.1f m/s, lowest point %.1f m, exploded %d\n",
-               A->wrecked, A->nbroken, A->airspeed, A->c.bmin.y, A->c.exploded);
+        printf("airliner steep dive: wrecked %d, snapped beams %d, speed now %.1f m/s, lowest point %.1f m, exploded %d, blew up %d\n",
+               A->wrecked, A->nbroken, A->airspeed, A->c.bmin.y, A->c.exploded, A->blown);
         CHECK(A->wrecked && A->nbroken > 20 && !A->c.exploded, "a steep dive should wreck it without the simulation blowing up");
+        CHECK(A->blown, "diving in at well over 120 kt should set the fuel off");
+    }
+    {   // Over 120 kt, hitting something sets the fuel off; landing doesn't, nor does a hit below 120 kt.
+        // A firm landing at 135 kt: dropped from 1.5 m, sinking 2 m/s, flaps out, nose up a little.
+        world_init(&W); W.ncars = 0;
+        Airframe *A = &W.air[W.flyable];
+        A->pilot = 1; A->thr = 0.15f; A->flaps = 1;
+        V3 f = A->fwd;
+        for (int i = 0; i < A->c.nn; i++) { A->c.n[i].p.y += 1.5f; A->c.n[i].v = vadd(vscale(f, 69.5f), v3(0, -2.0f, 0)); }
+        float sinkMax = 0;
+        for (int t = 0; t < (int)(8 * SIM_HZ); t++) {
+            A->pitch = fminf(fmaxf((0.10f - asinf(A->fwd.y)) * 6.0f, -1), 1); A->brake = t > SIM_HZ * 3 ? 1 : 0;
+            world_substep(&W, H);
+            if (!A->onGround) sinkMax = fmaxf(sinkMax, -A->vel.y);
+        }
+        printf("airliner landing at 135 kt, sinking up to %.1f m/s: blew up %d, wrecked %d, bent beams %d, %.0f kt now\n", sinkMax, A->blown, A->wrecked, airframe_damaged_beams(A), A->airspeed * 1.944f);
+        CHECK(!A->blown && !A->wrecked, "a firm landing at 135 kt is not a crash");
+        // Rolling into a fuel truck parked across the runway, at 130 kt and at 100 kt.
+        const float kt[2] = {130, 100};
+        for (int k = 0; k < 2; k++) {
+            world_init(&W); W.ncars = 1;
+            A = &W.air[W.flyable]; A->pilot = 1; A->thr = 0.5f;
+            f = A->fwd;
+            V3 at = vadd(A->pos, vscale(f, 90));
+            const VehicleDef *D = vehicle_def(VEH_FUELTRUCK);
+            car_build_vehicle(&W.cars[0], VEH_FUELTRUCK, v3(at.x, terrain_height(at.x, at.z) + D->spawnH, at.z), atan2f(f.x, f.z), D->paint);
+            for (int i = 0; i < A->c.nn; i++) A->c.n[i].v = vscale(f, kt[k] / 1.944f);
+            int t = 0;
+            for (; t < (int)(4 * SIM_HZ) && !A->blown; t++) { A->pitch = 0; world_substep(&W, H); }
+            printf("airliner into a fuel truck at %.0f kt: blew up %d after %.2f s, truck damage %.0f%%, snapped beams %d\n", kt[k], A->blown, t / SIM_HZ, (car_update_damage(&W.cars[0]), W.cars[0].damage), A->nbroken);
+            CHECK(A->blown == (k == 0), "into a truck at %.0f kt it should %s", kt[k], k == 0 ? "blow up" : "not blow up");
+        }
     }
     {   // The helicopter on the pad: spool up, lift off at ~70% collective, settle into a hover, fly
         // forward with the stick down, then let go (it slows and lets itself down). Separately: fly it

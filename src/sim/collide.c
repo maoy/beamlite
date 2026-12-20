@@ -97,17 +97,17 @@ static int in_box(V3 p, V3 lo, V3 hi) {
     return p.x >= lo.x && p.x <= hi.x && p.y >= lo.y && p.y <= hi.y && p.z >= lo.z && p.z <= hi.z;
 }
 
-void collide_cars(Car *A, Car *B) {
-    float D = 2.0f * NODE_R;
+float collide_cars(Car *A, Car *B) {
+    float D = 2.0f * NODE_R, closing = 0.0f;
     if (A->bmax.x + D < B->bmin.x || B->bmax.x + D < A->bmin.x ||
         A->bmax.y + D < B->bmin.y || B->bmax.y + D < A->bmin.y ||
-        A->bmax.z + D < B->bmin.z || B->bmax.z + D < A->bmin.z) return;
+        A->bmax.z + D < B->bmin.z || B->bmax.z + D < A->bmin.z) return 0.0f;
     // Only nodes inside the overlap of the two bounding boxes can touch.
     V3 lo = v3(fmaxf(A->bmin.x, B->bmin.x) - D, fmaxf(A->bmin.y, B->bmin.y) - D, fmaxf(A->bmin.z, B->bmin.z) - D);
     V3 hi = v3(fminf(A->bmax.x, B->bmax.x) + D, fminf(A->bmax.y, B->bmax.y) + D, fminf(A->bmax.z, B->bmax.z) + D);
     int ia[MAX_NODES], ib[MAX_NODES], na = 0, nb = 0;
     for (int i = 0; i < A->nn; i++) if (in_box(A->n[i].p, lo, hi)) ia[na++] = i;
-    if (!na) return;
+    if (!na) return 0.0f;
     for (int j = 0; j < B->nn; j++) if (in_box(B->n[j].p, lo, hi)) ib[nb++] = j;
     float D2 = D * D;
     for (int i = 0; i < na; i++) {
@@ -123,6 +123,7 @@ void collide_cars(Car *A, Car *B) {
             float vrel = vdot(rv, n);
             float F = KC * (D - dist) - CC * vrel;
             if (F <= 0) continue;
+            closing = fmaxf(closing, -vrel);
             add_force(a, vscale(n, -F));
             add_force(b, vscale(n, F));
             V3 vt = vsub(rv, vscale(n, vrel));
@@ -134,6 +135,7 @@ void collide_cars(Car *A, Car *B) {
             }
         }
     }
+    return closing;
 }
 
 void update_trees(World *w, float h) {

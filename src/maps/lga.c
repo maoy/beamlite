@@ -49,8 +49,9 @@ static float lga_grade(float lx, float lz) {
 }
 static int lga_built_up(float x, float z) { (void)x; return z > -30.0f; }
 
-// cabs, a Port Authority police SUV, and a fuel truck on the apron by the helicopter's spot
+// cabs, a Port Authority police SUV and an ambulance, and a fuel truck on the apron by the helicopter's spot
 static const ParkedCar LGA_PARKED[] = {{VEH_HATCH, -60, 171.5f, 0, PARK_TAXI}, {VEH_HATCH, -48, 171.5f, 0, PARK_TAXI}, {VEH_POLICE, 120, 171.5f, 0, PARK_FACTORY},
+                                       {VEH_AMBULANCE, 132, 171.5f, 0, PARK_FACTORY},
                                        {VEH_FUELTRUCK, LG_HELI_X + 40, LG_HELI_Z + 12, 3.14159265f, PARK_FACTORY}};
 
 // Lamps along the frontage road, the access roads, and the streets of Queens.

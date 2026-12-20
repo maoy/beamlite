@@ -80,7 +80,7 @@ static void physics_and_damage(Game *g) {
     unsigned blown = stations_update_fx(&g->world, g->paused ? 0.0f : g->dt * (g->slowmo ? 0.2f : 1.0f));
     for (int st = 0; st < MAX_STATIONS; st++) {               // a filling station went up
         if (!(blown & (1u << st))) continue;
-        if (player.onFoot && !player.flying) me_blast(g->world.stn[st].blastP);
+        if (player.onFoot && !player.flying) me_blast(g->world.stn[st].blastP, BLAST_R);
         if (g->world.stn[st].blownByPlayer) law_crime("YOU BLEW UP A FILLING STATION");
         else hud_toast("A FILLING STATION BLEW UP");
     }
@@ -196,7 +196,13 @@ static void effects(Game *g) {
         if (weather >= 2) update_rain(v3(g->camPos.x, g->camPos.y, g->camPos.z), sdt);
         emit_spray(&g->world, sdt);
         update_spray(sdt);
-        emit_crash_fx(&g->world, sdt);
+        unsigned boom = emit_crash_fx(&g->world, sdt);
+        for (int ai = 0; ai < g->world.nplanes; ai++) {         // an aircraft hit something at over 120 kt and went up
+            if (!(boom & (1u << ai))) continue;
+            const Airframe *A = &g->world.air[ai];
+            if (player.onFoot && !player.flying) me_blast(A->blastP, A->kind == AC_HELI ? 20.0f : 34.0f);
+            hud_toast(A->pilot ? "YOU HIT IT AT OVER 120 KT AND BLEW UP  [R] RESET" : "AN AIRCRAFT CRASHED AND BLEW UP");
+        }
         for (int r = 0; r < NREGIONS; r++)           // whatever a region does of its own accord
             if (REGION_INFO[region_get(r)->map].ambient) REGION_INFO[region_get(r)->map].ambient(r, g->camPos, sdt);
         heli_fx(&g->world, sdt);

@@ -8,7 +8,7 @@
 // Car lights are drawn grouped by emissive intensity: every post_emissive_begin/end is a shader switch
 // and a draw call, so doing it per light strip per car cost more than the car bodies. Each car exposes
 // its lights as numbered items with an intensity (< 0: skip); the caller makes one pass per distinct intensity.
-static int car_light_count(const Car *c) { return c->def->lightStyle == 2 ? 3 : c->nlights + (c->type == VEH_POLICE ? 2 : 0); }
+static int car_light_count(const Car *c) { return c->def->lightStyle == 2 ? 3 : c->nlights + (car_has_beacons(c) ? 2 : 0); }
 static float car_light_intensity(const Car *c, int on, int item) {
     if (c->def->lightStyle != 2 && item >= c->nlights) return police_flash(c, item - c->nlights) ? 7.0f : -1.0f;
     float front = on ? 3.2f : 0.9f, rear = (on ? 2.2f : 1.4f) * (c->ctl.brake > 0.1f ? 2.0f : 1.0f);

@@ -3,6 +3,7 @@
 #include "game/dev_hooks.h"
 #include "core/clock.h"
 #include "core/util.h"
+#include "gfx/car_draw.h"
 #include "gfx/env.h"
 #include "gfx/mesh.h"
 #include "gfx/props.h"
@@ -129,7 +130,7 @@ void hooks_keys(void) {
 void hooks_siren(Car *pc) {
     static int fuelSet;                                  // BEAMLITE_FUEL=<0..1>: start with this much in the tank
     if (hooks.prof && getenv("BEAMLITE_FUEL") && !fuelSet++) pc->fuel = (float)atof(getenv("BEAMLITE_FUEL"));
-    if (hooks.prof && getenv("BEAMLITE_SIREN")) pc->siren = pc->type == VEH_POLICE && !pc->exploded;   // scripted runs: siren on
+    if (hooks.prof && getenv("BEAMLITE_SIREN")) pc->siren = car_has_beacons(pc) && !pc->exploded;   // scripted runs: siren on
 }
 
 void hooks_fkey(int *pressed) {
@@ -158,6 +159,8 @@ void hooks_heli_controls(Airframe *A) {
 
 void hooks_plane_controls(Airframe *A) {
     if (hooks.fly) { A->thr = 1; A->pitch = A->airspeed > 72.0f ? -0.35f : 0; A->brake = 0; }
+    if (hooks.fly && getenv("BEAMLITE_PROF_DIVE") && (prof_frames[0] + prof_frames[1]) / 120.0f > atof(getenv("BEAMLITE_PROF_DIVE")))
+        A->pitch = -1;                                   // BEAMLITE_PROF_DIVE=<s>: after that long, stick forward (into the ground)
     if (hooks.fly) prof_sel = A->agl > 2.0f;
 }
 

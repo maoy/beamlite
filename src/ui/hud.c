@@ -141,7 +141,7 @@ void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int slowmo,
         const char *lines[] = {
             "W/S  throttle / brake / reverse", "A/D  steer      SPACE  handbrake", "MOUSE  orbit camera, wheel to zoom",
             "C  dash cam      B  beam view      V  choose vehicle", "N  spawn truck ahead      X  clear trucks", "Q  recover in place      R  reset to start",
-            "T  slow-mo      P  pause      K  clear skids      H  help", "U  rebuild knocked-down buildings      Y  collect a rubber duck", "E  fill up / charge at a pump; fuel truck: refuel an aircraft", "Z  sound on / off      I  siren (police SUV)", "F  get out / get in      G  drop tailgate (airliner: flaps)", "L  lighting      O  weather",
+            "T  slow-mo      P  pause      K  clear skids      H  help", "U  rebuild knocked-down buildings      Y  collect a rubber duck", "E  fill up / charge at a pump; fuel truck: refuel an aircraft", "Z  sound on / off      I  siren (police SUV, ambulance)", "F  get out / get in      G  drop tailgate (airliner: flaps)", "L  lighting      O  weather",
             "M  teleport      J  traffic",
             "TAB  fly the airliner, then the helicopter (M: bring them to LaGuardia)",
             "F2  sun shadows + ambient occlusion on / off",

@@ -4,8 +4,8 @@ A small soft-body driving sandbox in the spirit of BeamNG.drive, written from sc
 Five vehicles, picked with **V**: an angular stainless-steel electric pickup (a Cybertruck-style
 wedge), the Sparrow, a modern compact sport hatchback (unbadged, proportioned after a current
 C-segment five-door), a long-nose semi tractor in a red-and-blue flame livery (unbadged), a
-black-and-white police SUV with a light bar and siren (**I**), and an airfield fuel truck that
-refuels the aircraft. It is one world: an airport on a
+black-and-white police SUV with a light bar and siren (**I**), a white box-body ambulance with a red
+skirt, its own light bar and siren, and an airfield fuel truck that refuels the aircraft. It is one world: an airport on a
 bay, a town with a proving ground, New York City and LaGuardia, strung along one highway by the
 sea. Drive between them or press **M** to teleport.
 Runs natively on macOS (Apple Silicon or Intel).
@@ -46,7 +46,7 @@ xcode-select --install        # once, if you don't have the command line tools
 | Y | collect the rubber duck in reach |
 | E | fill up (or charge the electric pickup), stopped at a filling station's pump; in the fuel truck, refuel the airliner or helicopter beside you |
 | Z | sound on / off |
-| I | lights and siren on / off (police SUV) |
+| I | lights and siren on / off (police SUV, ambulance) |
 | U | rebuild every knocked-down building and wrecked filling station (clears the rubble; anything parked on it is moved out) |
 | Tab | fly the airliner on the airport's runway, then the helicopter on its pad, then back to the car |
 | F | get out and walk (car slowed to a crawl, aircraft stopped on the ground); F again beside a car, the airliner or the helicopter gets you in |
@@ -143,6 +143,13 @@ within about 15 m of the airliner or the helicopter on the ground, stop, and pre
 fuel across (the helicopter fills in about 8 seconds, the airliner in about 16). **R** also puts an
 aircraft back with full tanks.
 
+Hit anything at over 120 kt in the airliner or the helicopter (the ground nose-first, the sea, a
+building, a car or truck, another aircraft) and the fuel goes up: a fireball rolls on the way you were
+going, pieces of skin are thrown out, and the blast throws and crushes cars nearby and knocks over
+anyone on foot. The wreck burns for over a minute; **R** puts the aircraft back. Rolling down the
+runway or landing on the wheels faster than 120 kt is fine, and a hit below 120 kt only breaks it
+up the way it always has.
+
 The town has the proving ground: a launch ramp straight ahead, a
 crash-test wall behind you, concrete pillars, a warehouse district off a service road to the right,
 and forest on the hills past ~100 m. Saplings and young trees snap when you hit them; mature
@@ -201,7 +208,7 @@ collect it. The count shows at the top of the screen.
   between them. On the west shore, where Bowery Bay cuts in, is the round Marine Air Terminal,
   buff brick with a blue-and-gold frieze and a dome. There are two hangars and a cargo shed, three
   car parks full of cars, taxiways with holding lines and lead-in lines, airfield lights, and cabs
-  and a Port Authority police SUV at the Terminal B kerb. Flushing Bay is open water to the east.
+  and a Port Authority police SUV and an ambulance at the Terminal B kerb. Flushing Bay is open water to the east.
   The highway is the parkway along the south. Across it are a few streets of Queens: houses, shops
   and apartment blocks.
 - **Between them**, the highway runs through open, wooded, rolling country, and big hills rise to

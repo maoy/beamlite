@@ -1,4 +1,4 @@
-// The four vehicles: shape and tuning.
+// The vehicles: shape and tuning.
 #include "sim/vehicle_defs.h"
 
 static VehicleDef DEFS[VEH_COUNT];
@@ -263,11 +263,61 @@ static void define_police(VehicleDef *d) {
     d->paint = v3(0.05f, 0.05f, 0.06f);                       // black; the renderer paints the doors and roof white
 }
 
+// ---- Ambulance: a box-body van. A short hood and a steep windshield, the cab roof rising into a
+// tall square patient box with a big side window, a light bar on the box's front edge. 6.0 m long,
+// 2.1 m wide, 2.7 m tall, 3.9 m wheelbase, rear-wheel drive.
+static void define_ambulance(VehicleDef *d) {
+    // x, floor, sill, belt, top, roof-edge half-width, width scale, arch, bulkhead, seam, top glass, side glass
+    static const Station S[] = {
+        { 3.000f, 0.30f, 0.36f, 0.78f, 0.90f, 0.82f, 0.90f, 0, 1, 0, -1, -1},   //  0 nose: grille and headlamps
+        { 2.920f, 0.16f, 0.20f, 0.86f, 0.98f, 0.88f, 0.97f, 0, 0, 0, -1, -1},   //  1 hood leading edge
+        { 2.700f, 0.05f, 0.10f, 0.92f, 1.04f, 0.92f, 1.00f, 0, 0, 0, -1, -1},   //  2
+        { 2.500f, 0.00f, 0.10f, 0.95f, 1.08f, 0.93f, 1.00f, 0, 0, 0, -1, -1},   //  3 front arch, lower front
+        { 2.320f, 0.00f, 0.56f, 0.97f, 1.10f, 0.93f, 1.00f, 1, 0, 0, -1, -1},   //  4
+        { 2.000f, 0.00f, 0.72f, 0.99f, 1.13f, 0.93f, 1.00f, 1, 1, 0, -1, -1},   //  5 front axle
+        { 1.680f, 0.00f, 0.56f, 1.01f, 1.16f, 0.93f, 1.00f, 1, 0, 0, -1, -1},   //  6
+        { 1.500f, 0.00f, 0.10f, 1.02f, 1.18f, 0.93f, 1.00f, 0, 0, 0, -1, -1},   //  7 front arch, lower rear
+        { 1.300f, 0.00f, 0.08f, 1.04f, 1.20f, 0.92f, 1.00f, 0, 1, 1,  0,  2},   //  8 cowl / A-pillar base / dash
+        { 1.020f, 0.00f, 0.08f, 1.05f, 1.62f, 0.90f, 1.00f, 0, 0, 0,  0,  2},   //  9
+        { 0.740f, 0.00f, 0.08f, 1.06f, 2.02f, 0.89f, 1.00f, 0, 0, 0, -1,  2},   // 10 windshield top; cab roof
+        { 0.300f, 0.00f, 0.08f, 1.07f, 2.32f, 0.96f, 1.00f, 0, 1, 1, -1, -1},   // 11 cab door shut; the box's front face
+        { 0.100f, 0.00f, 0.08f, 1.07f, 2.36f, 0.98f, 1.00f, 0, 0, 0, -1,  4},   // 12 box side window
+        {-1.300f, 0.00f, 0.10f, 1.07f, 2.36f, 0.98f, 1.00f, 0, 0, 1, -1, -1},   // 13 window rear; rear arch, lower front
+        {-1.550f, 0.00f, 0.56f, 1.07f, 2.36f, 0.98f, 1.00f, 1, 0, 0, -1, -1},   // 14
+        {-1.900f, 0.00f, 0.72f, 1.07f, 2.36f, 0.98f, 1.00f, 1, 1, 0, -1, -1},   // 15 rear axle
+        {-2.250f, 0.00f, 0.56f, 1.07f, 2.36f, 0.98f, 1.00f, 1, 0, 0, -1, -1},   // 16
+        {-2.450f, 0.00f, 0.10f, 1.07f, 2.36f, 0.98f, 1.00f, 0, 0, 0, -1, -1},   // 17 rear arch, lower rear
+        {-2.950f, 0.03f, 0.12f, 1.06f, 2.34f, 0.98f, 0.99f, 0, 0, 1, -1, -1},   // 18 rear doors
+        {-3.020f, 0.25f, 0.30f, 1.02f, 2.30f, 0.96f, 0.97f, 0, 1, 0, -1, -1},   // 19 tail
+    };
+    d->nr = (int)(sizeof S / sizeof S[0]);
+    for (int r = 0; r < d->nr; r++) d->st[r] = S[r];
+    d->name = "AMBULANCE";
+    d->blurb = "3.6 t  |  6.0 L V8, rear drive  |  siren: I";
+    d->floorHalf = 0.70f; d->sillHalf = 1.00f; d->beltHalf = 1.04f;
+    d->axleF = 5; d->axleR = 15; d->doorR0 = 8; d->doorR1 = 11; d->dashRing = 8; d->bRing = 11;
+    d->mass = 3600.0f;
+    d->batW = 1.0f; d->batX0 = -1.20f; d->batX1 = -0.40f;     // fuel tank under the box floor
+    d->engW = 2.6f; d->engX0 = 1.40f; d->engX1 = 2.85f;       // V8 under the short hood
+    d->crumpleF = 2.60f; d->crumpleR = -2.70f; d->cabinX0 = 0.30f; d->cabinX1 = 1.30f;
+    d->kScale = 0.95f; d->yScale = 1.0f;
+    d->wheelR = 0.40f; d->wheelW = 0.245f; d->trackHalf = 0.88f;      // 245/75 R16
+    d->suspRest = 0.0f; d->suspTravel = 0.22f; d->ks = 80000.0f; d->cs = 6500.0f; d->kbump = 650000.0f;
+    d->brakeMax = 8500.0f; d->engineF = 16000.0f; d->enginePower = 220000.0f; d->reverseF = 7500.0f; d->driveFront = 0.0f;
+    d->rearSteer = 0.0f; d->maxLock = 0.60f; d->cdA = 1.35f;
+    d->spawnH = 0.32f;
+    d->seat = v3(0.72f, 1.48f, -0.48f); d->dashX = 1.26f; d->dashY = 1.12f; d->rearSeatX = -0.60f;
+    d->npanels = 6; d->hasTailgate = 0; d->lightStyle = 1;
+    d->smooth = 1; d->wheelStyle = 1; d->mirrorRing = 8; d->spoilerRing = -1;
+    d->tankSecs = 420.0f;
+    d->paint = v3(0.93f, 0.94f, 0.96f);                       // white; the renderer adds the red skirt
+}
+
 const VehicleDef *vehicle_def(int type) {
     if (!defsReady) {
         define_pickup(&DEFS[VEH_PICKUP]); define_hatch(&DEFS[VEH_HATCH]); define_semi(&DEFS[VEH_SEMI]); define_police(&DEFS[VEH_POLICE]);
-        define_fueltruck(&DEFS[VEH_FUELTRUCK]);
-        DEFS[VEH_PICKUP].axleR2 = DEFS[VEH_HATCH].axleR2 = DEFS[VEH_POLICE].axleR2 = DEFS[VEH_FUELTRUCK].axleR2 = -1;
+        define_fueltruck(&DEFS[VEH_FUELTRUCK]); define_ambulance(&DEFS[VEH_AMBULANCE]);
+        DEFS[VEH_PICKUP].axleR2 = DEFS[VEH_HATCH].axleR2 = DEFS[VEH_POLICE].axleR2 = DEFS[VEH_FUELTRUCK].axleR2 = DEFS[VEH_AMBULANCE].axleR2 = -1;
         defsReady = 1;
     }
     return &DEFS[type < 0 || type >= VEH_COUNT ? 0 : type];

@@ -7,11 +7,12 @@
 
 // A car node against the airframe's skin: one-sided contact with each triangle, so a node can't slip
 // between two airframe nodes the way it could with node-to-node contact alone.
-static void collide_shell(Car *C, Airframe *A) {
+// Returns the fastest closing speed of any contact.
+static float collide_shell(Car *C, Airframe *A) {
     Car *P = &A->c;
-    float D = NODE_R + 0.05f;
+    float D = NODE_R + 0.05f, closing = 0.0f;
     if (C->bmax.x + D < P->bmin.x || P->bmax.x + D < C->bmin.x || C->bmax.y + D < P->bmin.y || P->bmax.y + D < C->bmin.y ||
-        C->bmax.z + D < P->bmin.z || P->bmax.z + D < C->bmin.z) return;
+        C->bmax.z + D < P->bmin.z || P->bmax.z + D < C->bmin.z) return 0.0f;
     static int cand[MAX_TRIS];
     int nc = 0;
     for (int t = 0; t < P->nt; t++) {
@@ -22,7 +23,7 @@ static void collide_shell(Car *C, Airframe *A) {
         if (fmaxf(a.z, fmaxf(b.z, d.z)) + D < C->bmin.z || fminf(a.z, fminf(b.z, d.z)) - D > C->bmax.z) continue;
         cand[nc++] = t;
     }
-    if (!nc) return;
+    if (!nc) return 0.0f;
     for (int i = 0; i < C->nn; i++) {
         Node *N = &C->n[i];
         if (N->p.x < P->bmin.x - D || N->p.x > P->bmax.x + D || N->p.y < P->bmin.y - D || N->p.y > P->bmax.y + D ||
@@ -48,6 +49,7 @@ static void collide_shell(Car *C, Airframe *A) {
             float vrel = vdot(rv, nrm);
             float F = KC * (NODE_R - dist) - CC * vrel;
             if (F <= 0) continue;
+            closing = fmaxf(closing, -vrel);
             V3 f = vscale(nrm, F);
             V3 vt = vsub(rv, vscale(nrm, vrel));
             float vtl = vlen(vt);
@@ -56,6 +58,7 @@ static void collide_shell(Car *C, Airframe *A) {
             add_force(na, vscale(f, -wa)); add_force(nb, vscale(f, -wb)); add_force(nd, vscale(f, -wd));
         }
     }
+    return closing;
 }
 
 // Per substep: wake airframes that a car is near, simulate the awake ones, put quiet ones back to sleep.
@@ -84,22 +87,23 @@ void airframes_substep(World *w, float h, int phase) {
             for (int ci = 0; ci < w->ncars; ci++) {
                 Car *c = &w->cars[ci];
                 if (!c->active) continue;
-                collide_cars(c, &A->c);
-                collide_shell(c, A);
+                float hit = fmaxf(collide_cars(c, &A->c), collide_shell(c, A));
+                A->hitSpeed = fmaxf(A->hitSpeed, hit);
             }
             for (int bi = 0; bi < ai; bi++) {                       // aircraft against each other (once per pair)
                 Airframe *B = &w->air[bi];
                 if (B->asleep) continue;
-                collide_cars(&A->c, &B->c);
-                if (A->kind == AC_HELI) collide_shell(&A->c, B); else if (B->kind == AC_HELI) collide_shell(&B->c, A);
+                float hit = collide_cars(&A->c, &B->c);
+                if (A->kind == AC_HELI) hit = fmaxf(hit, collide_shell(&A->c, B)); else if (B->kind == AC_HELI) hit = fmaxf(hit, collide_shell(&B->c, A));
+                A->hitSpeed = fmaxf(A->hitSpeed, hit); B->hitSpeed = fmaxf(B->hitSpeed, hit);
             }
         } else if (!A->asleep) {
             airframe_integrate(w, A, h);
             // Fracture: thin aluminium doesn't fold far before it lets go. A beam crushed or stretched
             // permanently past these limits snaps, so a hard crash breaks the airframe into pieces
             // rather than bouncing it or folding it like a concertina.
-            static unsigned tick;
-            if ((tick++ & 7) == 0) {
+            static unsigned tick[MAX_PLANES];
+            if ((tick[ai]++ & 7) == 0) {
                 int broken = 0, bent = 0;
                 for (int i = 0; i < A->c.nb; i++) {
                     Beam *B = &A->c.b[i];
@@ -109,6 +113,7 @@ void airframes_substep(World *w, float h, int phase) {
                 }
                 A->nbroken = broken;
                 if (A->kind == AC_HELI ? (broken > 14 || bent > 90) : (broken > 30 || bent > 160)) A->wrecked = 1;
+                airframe_check_blow(w, A, 8.0f * h);
             }
             int touching = 0;
             for (int ci = 0; ci < w->ncars && !touching; ci++) {

@@ -11,6 +11,7 @@ extern float sndScrape;   // sound: airframes dragging along the ground this fra
 void fx_emit(int kind, V3 p, V3 v, float life, float size);
 V3 frand3(float s);
 void fx_clear(void);
-void emit_crash_fx(World *w, float dt);
+// Returns a bit per aircraft that blew up this frame (sim/blast.c: a hit at over 120 kt).
+unsigned emit_crash_fx(World *w, float dt);
 void update_fx(float dt);
 void draw_fx(Camera3D cam, int glow);

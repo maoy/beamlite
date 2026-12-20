@@ -13,16 +13,16 @@
 
 // The blast on one body: each node kicked away from the centre (and up) by how close it is, so the near
 // side of a car goes harder than the far side and it folds as it is thrown.
-static int blast_body(Car *c, V3 o) {
+static int blast_body(Car *c, V3 o, float R, float dv) {
     int hit = 0;
     for (int i = 0; i < c->nn; i++) {
         Node *N = &c->n[i];
         V3 d = vsub(N->p, o);
         float dn = vlen(d);
-        if (dn >= BLAST_R) continue;
-        float k = (1.0f - dn / BLAST_R) * (1.0f - dn / BLAST_R);
+        if (dn >= R) continue;
+        float k = (1.0f - dn / R) * (1.0f - dn / R);
         V3 dir = vnorm(vadd(d, v3(0, 0.8f * dn + 1.0f, 0)));
-        N->v = vadd(N->v, vscale(dir, BLAST_DV * k));
+        N->v = vadd(N->v, vscale(dir, dv * k));
         hit = 1;
     }
     return hit;
@@ -47,8 +47,35 @@ void station_blow(World *w, int st, V3 at, int byPlayer) {
         B->damage = B->strength;
         B->fallDir = vnorm(v3(cx - at.x, 0, cz - at.z));
     }
-    for (int i = 0; i < w->ncars; i++) if (w->cars[i].active) blast_body(&w->cars[i], at);
-    for (int i = 0; i < w->nplanes; i++) if (blast_body(&w->air[i].c, at)) w->air[i].asleep = 0;
+    world_blast(w, at, BLAST_R, BLAST_DV);
+}
+
+void world_blast(World *w, V3 o, float R, float dv) {
+    for (int i = 0; i < w->ncars; i++) if (w->cars[i].active) blast_body(&w->cars[i], o, R, dv);
+    for (int i = 0; i < w->nplanes; i++) if (blast_body(&w->air[i].c, o, R, dv)) w->air[i].asleep = 0;
+}
+
+// An aircraft that hits something at speed goes up: within half a second of being over AC_BLOW_SPEED
+// (the hit itself slows it down), its velocity jerked by more than AC_HIT_DV against where it was a
+// tenth of a second ago (the ground, a building, the sea), beams snapped, or it met a car or another
+// aircraft fast (an airliner can flatten a truck without slowing much). A landing on the wheels, even
+// a firm one, changes the speed by a metre or two a second and breaks nothing.
+void airframe_check_blow(World *w, Airframe *A, float dt) {
+    airframe_update_frame(A);
+    float k = fminf(1.0f, dt / 0.1f);
+    // (Only while it is not speeding up: a hit takes speed off or turns it; nothing hits it faster.)
+    float jerk = vlen(A->vel) < vlen(A->velLag) + 1.0f ? vlen(vsub(A->vel, A->velLag)) : 0.0f, snapped = (float)A->nbroken - A->brokenLag;
+    A->velLag = vadd(A->velLag, vscale(vsub(A->vel, A->velLag), k));
+    A->brokenLag += ((float)A->nbroken - A->brokenLag) * k;
+    if (vlen(A->vel) > AC_BLOW_SPEED) A->fastT = 0.5f; else A->fastT -= dt;
+    float met = A->hitSpeed; A->hitSpeed = 0.0f;
+    if (A->blown || A->fastT <= 0.0f || (jerk < AC_HIT_DV && snapped < AC_HIT_BEAMS && met < AC_HIT_CONTACT)) return;
+    int heli = A->kind == AC_HELI;
+    A->blown = 1; A->blastNew = 1; A->wrecked = 1; A->blastP = A->pos;
+    if (heli) A->rotorBroken = 1;
+    world_blast(w, A->pos, heli ? 20.0f : 34.0f, heli ? 18.0f : 26.0f);   // its own pieces too: it comes apart
+    for (int i = 0; i < A->c.nb; i++)                                      // and the joints near the tanks let go
+        if (vlen(vsub(A->c.n[A->c.b[i].a].p, A->pos)) < (heli ? 2.5f : 9.0f) && (i % 3) == 0) A->c.b[i].broken = 1;
 }
 
 void world_update_stations(World *w, float h) {

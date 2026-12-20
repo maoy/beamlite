@@ -4,5 +4,5 @@
 
 int grid_cell(float x, float z);
 void collide_static(World *w, Car *c);
-void collide_cars(Car *A, Car *B);
+float collide_cars(Car *A, Car *B);   // returns the fastest closing speed of any contact (m/s)
 void update_trees(World *w, float h);

@@ -2,6 +2,7 @@
 #include "gfx/crash_fx.h"
 #include "core/util.h"
 #include "gfx/mesh.h"
+#include "gfx/destruction_fx.h"
 #include "gfx/precip.h"
 
 typedef struct { V3 p, v; float life, max, size; unsigned char kind; } Fx;
@@ -21,13 +22,45 @@ void fx_emit(int kind, V3 p, V3 v, float life, float size) {
 V3 frand3(float s) { return v3((frand() - 0.5f) * 2 * s, (frand() - 0.5f) * 2 * s, (frand() - 0.5f) * 2 * s); }
 void fx_clear(void) { for (int i = 0; i < MAX_FX; i++) fx[i].life = 0; for (int i = 0; i < MAX_PLANES; i++) { fireT[i] = 0; wasWrecked[i] = 0; } }
 
-void emit_crash_fx(World *w, float dt) {
+// The fireball when an aircraft hits something at speed: the fuel going up all at once, rolling on
+// with the speed it had, pieces of skin thrown out, and spray if it went into the water.
+static void airframe_fireball(const Airframe *A) {
+    int heli = A->kind == AC_HELI;
+    float s = heli ? 0.6f : 1.0f;
+    V3 o = A->blastP, carry = vscale(A->vel, 0.35f);
+    audio_play(SND_EXPLODE, 1.0f, o.x, o.y, o.z);
+    for (int k = 0; k < (int)(420 * s); k++) {
+        V3 d = vnorm(v3(frand() - 0.5f, 0.15f + 0.85f * frand(), frand() - 0.5f));
+        fx_emit(FX_FIRE, vadd(o, vscale(d, 5.0f * s * frand())), vadd(carry, vscale(d, (8.0f + 22.0f * frand()) * s)), 1.0f + 1.6f * frand(), (4.0f + 6.0f * frand()) * s);
+    }
+    for (int k = 0; k < (int)(160 * s); k++) {
+        V3 d = vnorm(v3(frand() - 0.5f, 0.4f + 0.6f * frand(), frand() - 0.5f));
+        fx_emit(FX_SMOKE, vadd(o, vscale(d, 7.0f * s * frand())), vadd(vscale(carry, 0.5f), vscale(d, 4.0f + 9.0f * frand())), 7.0f + 7.0f * frand(), (5.0f + 6.0f * frand()) * s);
+    }
+    for (int k = 0; k < 90; k++) fx_emit(FX_SPARK, o, vadd(carry, frand3(30.0f * s)), 0.6f + 0.9f * frand(), 0.14f);
+    Color skin = {226, 228, 232, 255}, dark = {60, 62, 66, 255};
+    for (int k = 0; k < (int)(180 * s); k++) {
+        V3 d = vnorm(v3(frand() - 0.5f, 0.3f + 0.7f * frand(), frand() - 0.5f));
+        debris_spawn(vadd(o, frand3(6.0f * s)), vadd(carry, vscale(d, 8.0f + 18.0f * frand())), 0.2f + 0.5f * frand(), k & 1 ? skin : dark);
+    }
+    if (lsea(o.x, o.z) > 0 && lth(o.x, o.z) < AP_SEA_Y && o.y < AP_SEA_Y + 6.0f)
+        for (int k = 0; k < 160; k++)
+            fx_emit(FX_SPLASH, v3(o.x + (frand() - 0.5f) * 20.0f * s, AP_SEA_Y + 0.1f, o.z + (frand() - 0.5f) * 20.0f * s), vadd(vscale(carry, 0.4f), v3(0, 8.0f + 14.0f * frand(), 0)), 1.5f + 1.5f * frand(), 1.5f + 2.0f * frand());
+}
+
+unsigned emit_crash_fx(World *w, float dt) {
+    unsigned blew = 0;
     sndScrape = 0;
-    if (dt <= 0) return;
+    if (dt <= 0) return 0;
     for (int ai = 0; ai < w->nplanes; ai++) {
         Airframe *A = &w->air[ai];
         const Car *c = &A->c;
         if (!A->wrecked) { wasWrecked[ai] = 0; fireT[ai] = 0; }
+        if (A->blastNew) {
+            A->blastNew = 0; blew |= 1u << ai;
+            wasWrecked[ai] = 1; fireT[ai] = 90.0f;
+            airframe_fireball(A);
+        }
         if (A->asleep) continue;
         int onLand = 0, touching = 0, wet = 0;
         float drag = 0;
@@ -90,6 +123,7 @@ void emit_crash_fx(World *w, float dt) {
         }
         (void)touching;
     }
+    return blew;
 }
 
 void update_fx(float dt) {

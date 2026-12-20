@@ -21,6 +21,11 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
     a push bar on the nose and a red and blue light bar on the roof. **I** switches the lights and
     siren on and off together: the bar flashes each side in turn and washes the road red and blue
     after dark, and the siren wails from wherever the car is.
+  - *Ambulance*: a box-body van, unbadged. 6.0 m long, 2.1 m wide, 2.7 m tall, 3.9 m wheelbase,
+    3.6 t, rear-wheel drive. A short hood and steep windshield, the cab roof rising into a square
+    patient box with a big side window. White, with a red skirt broken by the wheel arches, a red
+    bumper, amber marker lamps high on the box, and red panels on the rear doors. Its light bar sits
+    on the box's front edge and works like the police SUV's (**I**).
   - *Long-nose semi*: a classic conventional tractor with a sleeper, bobtail. 8.25 m long, 3.0 m
     tall, 8.2 t, ~600 hp, three axles with tandem drive: six wheels in the physics, duals on the
     rear. The node/beam body is the narrow hood, cab, sleeper and bare frame. The chrome bumper,
@@ -131,6 +136,16 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   controls die and the buckled wings stop lifting. Skin whose frame has pulled apart is no longer
   drawn, so breaks show as gaps. Wreckage scraping the ground throws dust and sparks. Breaking
   up on land, or violently on water, starts a fuel fire with smoke that burns down over about a minute.
+  A hit at over 120 kt sets the fuel off (`airframe_check_blow` in `src/sim/blast.c`, checked 150
+  times a second). Within half a second of being over 120 kt, it counts as a hit when the airframe's
+  velocity jerks by more than 5 m/s against where it was a tenth of a second earlier (the ground,
+  a building, the sea), when three more beams snap, or when it meets a car or another aircraft at
+  over 12 m/s closing speed (an airliner can flatten a truck without slowing much). A sudden speed-up
+  never counts. Wheels on a runway, even a firm landing, change its speed by a metre or two a second
+  and pass. Then it is wrecked, a third of the beams near its centre let go, and a blast
+  (`world_blast`: 34 m and 26 m/s for the airliner, 20 m and 18 m/s for the helicopter) kicks every
+  node near it, its own included, so it comes apart. The renderer adds a fireball carried on at a
+  third of its speed, smoke, sparks, skin debris and, over the bay, a burst of spray.
   In the bay, drag rises with speed, so water stops a fast node almost dead: a dive tears the
   airframe apart in spray, while a gentle ditching leaves it whole and afloat. Flames go out
   under water.

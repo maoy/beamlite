@@ -122,7 +122,13 @@ static void edge_push(V3 a, V3 b, Color col) { if (edgeN < MAX_TRIS * 3) edgeBuf
 // The police SUV's roof light bar (the lenses light up in the emissive pass) and its push bar.
 #define PB_X0 -0.26f
 #define PB_X1 -0.02f
+int car_has_beacons(const Car *c) { return c->type == VEH_POLICE || c->type == VEH_AMBULANCE; }
 void police_lens(const Car *c, int side, Color col, int mat) {       // side 0 left (red), 1 right (blue)
+    if (c->type == VEH_AMBULANCE) {                                   // on the front edge of the box
+        float z0 = side ? 0.04f : -0.66f;
+        lbox(c, RN(12, side ? 5 : 4), -0.06f, 0.22f, 2.43f, 2.55f, z0, z0 + 0.62f, col, mat);
+        return;
+    }
     float z0 = side ? 0.05f : -0.60f;
     lbox(c, RN(11, side ? 5 : 4), PB_X0 + 0.01f, PB_X1 - 0.01f, 1.60f, 1.70f, z0, z0 + 0.55f, col, mat);
 }
@@ -153,6 +159,36 @@ static void draw_fueltruck_parts(const Car *c) {
     for (float y = 0.9f; y < 2.4f; y += 0.3f) lbox(c, RN(13, 3), -4.17f, -4.13f, y, y + 0.04f, -0.36f, -0.03f, alu, MAT_SATIN);
     lbox(c, RN(13, 6), -4.16f, -4.12f, 1.80f, 2.15f, 0.20f, 0.60f, (Color){240, 120, 20, 255}, MAT_PAINT);   // hazard placard
     for (int s = -1; s <= 1; s += 2) lbox(c, RN(14, 0), -4.36f, -4.22f, 0.24f, 0.68f, s * 0.45f - 0.28f, s * 0.45f + 0.28f, blk, MAT_SATIN);   // hose reels
+}
+
+// The ambulance: the light bar's base, amber marker lamps high on the box, a black grille, a bumper,
+// and red-and-white chevrons on the rear doors.
+static void draw_ambulance_parts(const Car *c) {
+    Color blk = {22, 22, 24, 255}, amber = {255, 140, 30, 255}, red = {200, 30, 34, 255};
+    for (int s = 0; s < 2; s++) {
+        lbox(c, RN(12, s ? 5 : 4), -0.10f, 0.26f, 2.36f, 2.44f, s ? 0.0f : -0.70f, s ? 0.70f : 0.0f, blk, MAT_SATIN);
+        police_lens(c, s, s ? (Color){24, 40, 120, 255} : (Color){120, 22, 20, 255}, MAT_GLOSS);
+    }
+    const VehicleDef *D = c->def;
+    for (int sd = -1; sd <= 1; sd += 2)                  // a red skirt along each side, broken by the wheel arches
+        for (int r = 2; r + 1 < D->nr - 1; r++) {
+            if (D->st[r].arch || D->st[r + 1].arch) continue;
+            float w = fmaxf(D->st[r].ws, D->st[r + 1].ws) * (D->sillHalf + 0.04f * 0.35f) + 0.012f;
+            lbox(c, RN(r, sd < 0 ? 2 : 7), D->st[r + 1].x, D->st[r].x, 0.14f, 0.46f, sd * w - 0.012f, sd * w + 0.012f, red, MAT_PAINT);
+        }
+    for (int sd = -1; sd <= 1; sd += 2) {
+        int nd = sd < 0 ? 4 : 5;
+        for (int k = 0; k < 2; k++) {                 // two pairs of markers a side: front and back of the box
+            float x = k ? -2.55f : -0.05f;
+            for (int q = 0; q < 2; q++)
+                lbox(c, RN(k ? 17 : 12, nd), x - 0.30f * q, x - 0.30f * q + 0.22f, 2.10f, 2.24f, sd * 0.985f - 0.02f, sd * 0.985f + 0.02f, amber, MAT_GLOSS);
+        }
+    }
+    lbox(c, RN(0, 0), 2.98f, 3.10f, 0.26f, 0.52f, -1.02f, 1.02f, (Color){150, 26, 30, 255}, MAT_SATIN);   // bumper
+    lbox(c, RN(0, 0), 2.99f, 3.02f, 0.58f, 0.76f, -0.42f, 0.42f, blk, MAT_SATIN);                        // grille
+    lbox(c, RN(19, 0), -3.06f, -3.02f, 1.20f, 2.10f, -0.70f, 0.70f, red, MAT_PAINT);                     // rear doors: a red panel
+    lbox(c, RN(19, 0), -3.07f, -3.04f, 1.55f, 1.75f, -0.70f, 0.70f, (Color){232, 234, 236, 255}, MAT_PAINT);   // a white band across it
+    lbox(c, RN(19, 0), -3.10f, -3.02f, 0.30f, 0.46f, -1.00f, 1.00f, blk, MAT_SATIN);                      // rear step
 }
 
 static void draw_police_parts(const Car *c) {
@@ -371,6 +407,7 @@ void draw_car(const Car *c, int beamView, V3 eye, int interior) {
     if (!beamView && c->type == VEH_SEMI) draw_semi_parts(c);
     if (!beamView && police) draw_police_parts(c);
     if (!beamView && c->type == VEH_FUELTRUCK) draw_fueltruck_parts(c);
+    if (!beamView && c->type == VEH_AMBULANCE) draw_ambulance_parts(c);
     for (int i = 0; i < c->nw; i++) draw_wheel(c, i);
 }
 

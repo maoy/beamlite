@@ -1,5 +1,6 @@
 // Keys and what they do: modes, menus, getting in and out, and the controls of whatever is being driven.
 #include "game/input.h"
+#include "gfx/car_draw.h"
 #include "gfx/city.h"
 #include "gfx/destruction_fx.h"
 #include "gfx/env.h"
@@ -103,8 +104,8 @@ static void toggle_keys(Game *g) {
     }
     if (IsKeyPressed(KEY_Z)) { soundOff = !soundOff; hud_toast(soundOff ? "SOUND OFF" : "SOUND ON"); }
     hooks_siren(pc);
-    if (IsKeyPressed(KEY_I) && !player.flying && !player.onFoot) {       // lights and siren, if this is the police car
-        if (pc->type == VEH_POLICE && !pc->exploded) { pc->siren = !pc->siren; hud_toast(pc->siren ? "SIREN ON" : "SIREN OFF"); }
+    if (IsKeyPressed(KEY_I) && !player.flying && !player.onFoot) {       // lights and siren: the police SUV and the ambulance
+        if (car_has_beacons(pc) && !pc->exploded) { pc->siren = !pc->siren; hud_toast(pc->siren ? "SIREN ON" : "SIREN OFF"); }
         else hud_toast("NO SIREN ON THIS VEHICLE");
     }
     if (IsKeyPressed(KEY_B)) g->beamView = !g->beamView;
