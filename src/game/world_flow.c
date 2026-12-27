@@ -12,6 +12,7 @@
 #include "ui/hud.h"
 #include "game/destinations.h"
 #include "game/police.h"
+#include "game/rescue.h"
 #include "game/dev_hooks.h"
 #include "regions/region_info.h"
 
@@ -25,6 +26,7 @@ void set_road_rects(V3 p) {
 // Build the world (once), and put the player at the start.
 void load_world(World *w, int *nextSlot) {
     destruction_reset();
+    rescue_reset();
     traffic_clear(w);
     law_reset(w);
     world_init(w);
@@ -49,6 +51,7 @@ void teleport(World *w, int d, int *nextSlot) {
     startDest = d;
     spawn_player(w);
     law_reset(w);
+    rescue_reset();
     if (player.trafficOn) { traffic_clear(w); traffic_init(w, TRAFFIC_CARS, w->cars[0].pos); }
     *nextSlot = w->ncars;
     set_road_rects(w->cars[0].pos);

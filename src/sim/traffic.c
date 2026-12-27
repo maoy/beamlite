@@ -64,10 +64,17 @@ typedef struct {
     float stuck, bad;
     int police, direct;                         // a patrol car; in a pursuit, driving straight at the player (in sight)
     float replan, pass;                         // pursuit: time to the next route check; time left pulling out to overtake
+    int resp; float gx, gz;                     // an ambulance on a call: driving to (gx, gz) with its siren on
 } Ai;
 static int chase;                               // a pursuit is on
 static float chaseX, chaseZ;                    // where the player is
 static Ai ai[MAX_CARS];
+static int forceType = -1;
+#define RESP_ARRIVE 22.0f                       // an ambulance this close to its scene stops and waits there                      // spawn: build this vehicle instead of picking one
+// Driving to a goal rather than wandering: a patrol car in a pursuit (the player) or an ambulance on a call.
+static int seeking(const Ai *a) { return (chase && a->police) || a->resp; }
+static float goal_x(const Ai *a) { return a->resp ? a->gx : chaseX; }
+static float goal_z(const Ai *a) { return a->resp ? a->gz : chaseZ; }
 static int aiBase = -1, aiCount, respawns;
 static int why[4];                              // respawn reasons: stuck, off route, flipped, damaged
 static unsigned rng = 12345u;
@@ -120,10 +127,10 @@ static void extend(Ai *a) {
         }
         if (!m) { memcpy(opts, lefts, sizeof lefts); m = nl; }
         int next = m ? opts[(int)(rnd() * m) % m] : a->prev;
-        if (chase && a->police) {               // in pursuit: whichever way gets closer to the player, left turns and all
+        if (seeking(a)) {                       // in pursuit or on a call: whichever way gets closer, left turns and all
             float best = 1e30f;
             for (int i = 0; i < k; i++) {
-                float ddx = node_x(nb[i]) - chaseX, ddz = node_z(nb[i]) - chaseZ, d = ddx * ddx + ddz * ddz;
+                float ddx = node_x(nb[i]) - goal_x(a), ddz = node_z(nb[i]) - goal_z(a), d = ddx * ddx + ddz * ddz;
                 if (nb[i] == a->prev) d += 60.0f * 60.0f;               // turning back only if it is much better
                 if (d < best) { best = d; next = nb[i]; }
             }
@@ -165,6 +172,8 @@ static void spawn(World *w, Ai *a, V3 avoid, float minDist) {
         int type = rnd() < 0.16f ? VEH_PICKUP : VEH_HATCH;
         a->police = (int)(a - ai) % 6 == 0;             // every sixth driver is a patrol car
         if (a->police) type = VEH_POLICE;
+        if (forceType >= 0) { type = forceType; a->police = 0; }
+        a->resp = 0;
         V3 paint = (region_get(GREG)->def->cab_share > 0 && rnd() < region_get(GREG)->def->cab_share) ? PAINT[0] : PAINT[1 + (int)(rnd() * 6) % 6];
         float yaw = atan2f(-dz, dx);                    // car_build: forward = (cos yaw, 0, -sin yaw)
         car_build_vehicle(&w->cars[a->slot], type, v3(x, terrain_height(x, z) + vehicle_def(type)->spawnH, z), yaw, paint);
@@ -226,9 +235,9 @@ static void rejoin(Ai *a, float px, float pz) {
     }
     if (best < 0) return;
     int k = neighbours(best, nb), to = nb[(int)(rnd() * k) % k];
-    if (chase) {
+    if (seeking(a)) {
         float bt = 1e30f;
-        for (int i = 0; i < k; i++) { float dx = node_x(nb[i]) - chaseX, dz = node_z(nb[i]) - chaseZ, d = dx * dx + dz * dz; if (d < bt) { bt = d; to = nb[i]; } }
+        for (int i = 0; i < k; i++) { float dx = node_x(nb[i]) - goal_x(a), dz = node_z(nb[i]) - goal_z(a), d = dx * dx + dz * dz; if (d < bt) { bt = d; to = nb[i]; } }
     }
     float dx, dz, off, rx, rz; int ax;
     edge_frame(best, to, &dx, &dz, &off, &ax);
@@ -256,13 +265,14 @@ static void drive(World *w, Ai *a, float dt, V3 player) {
     Car *c = &w->cars[a->slot];
     if (!c->active || c->exploded) { respawns++; spawn(w, a, player, 60.0f); return; }
     c->fuel = 1.0f;                                     // the AI never runs dry
-    int hunting = chase && a->police;
+    int hunting = seeking(a), pursuit = chase && a->police;
+    float gx = goal_x(a), gz = goal_z(a);
     c->siren = hunting;
     if (hunting) {
-        // Keep the route pointed at the player: every second, drop what is planned beyond the next junction.
+        // Keep the route pointed at the goal: every second, drop what is planned beyond the next junction.
         a->replan -= dt;
-        float ddx = chaseX - c->pos.x, ddz = chaseZ - c->pos.z, dist = sqrtf(ddx * ddx + ddz * ddz);
-        int see = dist < 55.0f && in_sight(w, c->pos.x, c->pos.z, chaseX, chaseZ);
+        float ddx = gx - c->pos.x, ddz = gz - c->pos.z, dist = sqrtf(ddx * ddx + ddz * ddz);
+        int see = dist < 55.0f && in_sight(w, c->pos.x, c->pos.z, gx, gz);
         if (see != a->direct) {
             a->direct = see;
             if (!see) rejoin(a, c->pos.x, c->pos.z);
@@ -316,8 +326,8 @@ static void drive(World *w, Ai *a, float dt, V3 player) {
     const Car *pl = &w->cars[0];
     float pdist = 1e9f;
     if (hunting) {
-        pdist = sqrtf((chaseX - px) * (chaseX - px) + (chaseZ - pz) * (chaseZ - pz));
-        if (a->direct) { float lead = fminf(0.5f, pdist / 40.0f); t.x = chaseX + pl->vel.x * lead; t.z = chaseZ + pl->vel.z * lead; }
+        pdist = sqrtf((gx - px) * (gx - px) + (gz - pz) * (gz - pz));
+        if (a->direct) { float lead = pursuit ? fminf(0.5f, pdist / 40.0f) : 0.0f; t.x = gx + pl->vel.x * lead; t.z = gz + pl->vel.z * lead; }
         else if (a->pass > 0) { t.x -= rx * 3.4f; t.z -= rz * 3.4f; a->pass -= dt; }     // pull out round whatever is in the way
     }
     float tx = t.x - px, tz = t.z - pz, tl = sqrtf(tx * tx + tz * tz) + 1e-6f;
@@ -336,7 +346,7 @@ static void drive(World *w, Ai *a, float dt, V3 player) {
         if ((sx * fx + sz * fz) / sl < 0.8f) { target = hunting ? 8.0f : 5.0f; break; }
     }
     if (a->direct) {                    // close in, then sit on the player's tail at the player's own speed
-        float pv = sqrtf(pl->vel.x * pl->vel.x + pl->vel.z * pl->vel.z);
+        float pv = pursuit ? sqrtf(pl->vel.x * pl->vel.x + pl->vel.z * pl->vel.z) : 0.0f;
         target = fmaxf(0.0f, fminf(33.0f, pv + (pdist - 8.0f) * 0.9f));
         if (fabsf(ang) > 0.9f) target = fminf(target, 7.0f);           // it is behind us: come round slowly
     }
@@ -364,13 +374,14 @@ static void drive(World *w, Ai *a, float dt, V3 player) {
         int sameWay = (o->fwd.x * fx + o->fwd.z * fz) / ol > 0.8f;
         if (!sameWay && fabsf(v) < 0.5f && vlen(o->vel) < 0.5f && a->slot < j) continue;
         if (hunting) {
-            if (j == 0) continue;                                       // the one we are after
+            if (j == 0 && pursuit) continue;                            // the one we are after
             if (along > 0 && along < 28.0f && lat < 2.4f && !a->direct) a->pass = 2.0f;
             if (along > 12.0f || a->pass > 0) continue;                 // only brake for what is right on the nose
         }
         if (along > 0 && along < 35.0f && lat < 2.4f) target = fminf(target, fmaxf(0.0f, along - 8.5f) * 0.6f);   // ~3 m bumper gap
     }
 
+    if (a->resp && pdist < RESP_ARRIVE) { target = 0; a->stuck = 0; a->bad = 0; }   // on the scene: pull up and wait
     float err = target - v;
     Controls ctl = {fmaxf(0.0f, fminf(1.0f, err * 0.35f)), fmaxf(0.0f, fminf(1.0f, -err * 0.45f)), steer, 0};
     if (target < 0.3f && fabsf(v) < 0.6f) { ctl.throttle = 0; ctl.brake = 1; }
@@ -415,6 +426,45 @@ float traffic_police_dist(const World *w, V3 p) {
         if (d < best) best = d;
     }
     return best;
+}
+
+// An ambulance on a call: the AI car furthest from the player is rebuilt out of sight as an ambulance
+// and drives to `scene` with its siren on, ignoring the signals, until traffic_release.
+int traffic_dispatch_ambulance(World *w, V3 scene, V3 player) {
+    if (GREG < 0 || region_at(scene.x, scene.z) != GREG) return -1;
+    Ai *best = NULL; float bd = -1;
+    for (int i = 0; i < aiCount; i++) {
+        Ai *a = &ai[i];
+        if (!a->active || a->police || a->resp) continue;
+        float d = vlen(vsub(w->cars[a->slot].pos, player));
+        if (d > bd) { bd = d; best = a; }
+    }
+    if (!best) return -1;
+    forceType = VEH_AMBULANCE;                       // a few blocks from the scene, and out of the player's sight
+    for (int tries = 0; tries < 8; tries++) {
+        spawn(w, best, scene, 80.0f);
+        if (!best->active || vlen(vsub(w->cars[best->slot].pos, player)) > 45.0f) break;
+    }
+    forceType = -1;
+    if (!best->active) return -1;
+    best->resp = 1; best->gx = scene.x; best->gz = scene.z; best->replan = 0;
+    return best->slot;
+}
+static Ai *ai_of(int slot) { for (int i = 0; i < aiCount; i++) if (ai[i].active && ai[i].slot == slot) return &ai[i]; return NULL; }
+int traffic_responding(int slot) { const Ai *a = ai_of(slot); return a && a->resp; }
+int traffic_on_scene(const World *w, int slot) {
+    const Ai *a = ai_of(slot);
+    if (!a || !a->resp) return 0;
+    const Car *c = &w->cars[slot];
+    float dx = c->pos.x - a->gx, dz = c->pos.z - a->gz;
+    return dx * dx + dz * dz < RESP_ARRIVE * RESP_ARRIVE && vlen(c->vel) < 1.0f;
+}
+void traffic_release(World *w, int slot) {
+    Ai *a = ai_of(slot);
+    if (!a || !a->resp) return;
+    a->resp = 0; w->cars[slot].siren = 0;
+    if (a->direct) a->direct = 0;
+    rejoin(a, w->cars[slot].pos.x, w->cars[slot].pos.z);
 }
 
 void traffic_update(World *w, float dt, V3 player) {

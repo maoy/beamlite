@@ -30,3 +30,4 @@ void hooks_camera(Game *g);
 void hooks_after_post(void);
 void hooks_frame_end(const Game *g);    // state lines and screenshots
 void hooks_report(Game *g);             // the printout at the end of a scripted run
+void hooks_casualty(struct Game *g);

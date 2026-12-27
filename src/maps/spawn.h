@@ -12,6 +12,13 @@ typedef struct { const char *name; int reg; float x, z, hdg; } Dest;
 extern const Dest DESTS[NDESTS];
 V3 dest_pos(int d);
 
+// Hospital drop-offs for the ambulance: a bay in the right-hand lane of a street in each region,
+// with a sign on the kerb (hdg as for Dest: the way the lane runs).
+typedef struct { const char *name; int reg; float x, z, hdg; } Hospital;
+#define NHOSPITALS 4
+extern const Hospital HOSPITALS[NHOSPITALS];
+V3 hospital_pos(int h);
+
 // Places the flyable aircraft can be brought to (teleport menu, after the DESTS): the airliner lined up on
 // a runway, or the helicopter on a pad. tail is the direction from nose to tail; car is the DESTS entry
 // your car is left at while you fly.

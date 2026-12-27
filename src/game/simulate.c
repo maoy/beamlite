@@ -18,6 +18,7 @@
 #include "game/dev_hooks.h"
 #include "game/game.h"
 #include "game/police.h"
+#include "game/rescue.h"
 #include "game/sound.h"
 #include "maps/stations.h"
 #include "game/state.h"
@@ -81,6 +82,7 @@ static void physics_and_damage(Game *g) {
     for (int st = 0; st < MAX_STATIONS; st++) {               // a filling station went up
         if (!(blown & (1u << st))) continue;
         if (player.onFoot && !player.flying) me_blast(g->world.stn[st].blastP, BLAST_R);
+        rescue_casualty(&g->world, g->world.stn[st].blastP, 1, g->playerAt);
         if (g->world.stn[st].blownByPlayer) law_crime("YOU BLEW UP A FILLING STATION");
         else hud_toast("A FILLING STATION BLEW UP");
     }
@@ -199,9 +201,21 @@ static void effects(Game *g) {
         unsigned boom = emit_crash_fx(&g->world, sdt);
         for (int ai = 0; ai < g->world.nplanes; ai++) {         // an aircraft hit something at over 120 kt and went up
             if (!(boom & (1u << ai))) continue;
-            const Airframe *A = &g->world.air[ai];
-            if (player.onFoot && !player.flying) me_blast(A->blastP, A->kind == AC_HELI ? 20.0f : 34.0f);
-            hud_toast(A->pilot ? "YOU HIT IT AT OVER 120 KT AND BLEW UP  [R] RESET" : "AN AIRCRAFT CRASHED AND BLEW UP");
+            Airframe *A = &g->world.air[ai];
+            float R = A->kind == AC_HELI ? 20.0f : 34.0f;
+            rescue_casualty(&g->world, A->blastP, 1, g->playerAt);
+            if (A->pilot && player.flying && g->ap == A) {      // thrown clear: out to one side of the fireball, on foot and knocked flat
+                V3 v = v3(A->velLag.x, 0, A->velLag.z), side = vlen(v) > 1.0f ? vnorm(v3(-v.z, 0, v.x)) : v3(0, 0, 1);
+                V3 at = vadd(vadd(A->blastP, vscale(side, 0.45f * R)), vscale(vnorm(v), vlen(v) > 1.0f ? 8.0f : 0.0f));
+                A->pilot = 0; A->thr = 0;
+                player.flying = 0; player.onFoot = 1; g->camMode = 0;
+                me_place(&g->world, at, atan2f(side.z, side.x));
+                me_blast(A->blastP, R);
+                hud_toast("YOU HIT IT AT OVER 120 KT: THROWN CLEAR OF THE WRECK");
+            } else {
+                if (player.onFoot && !player.flying) me_blast(A->blastP, R);
+                hud_toast("AN AIRCRAFT CRASHED AND BLEW UP");
+            }
         }
         for (int r = 0; r < NREGIONS; r++)           // whatever a region does of its own accord
             if (REGION_INFO[region_get(r)->map].ambient) REGION_INFO[region_get(r)->map].ambient(r, g->camPos, sdt);
@@ -216,5 +230,7 @@ void simulate_frame(Game *g) {
     physics_and_damage(g);
     duck_hunt(g);
     fuel_stop(g);
+    hooks_casualty(g);
+    if (!g->paused) rescue_frame(g, g->dt * (g->slowmo ? 0.2f : 1.0f));
     effects(g);
 }

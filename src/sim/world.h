@@ -132,8 +132,8 @@ typedef struct {
     float strikeT;              // seconds since a rotor strike (for the renderer's debris), -1 never
     // ---- going up (sim/blast.c): a hard hit while it is doing over AC_BLOW_SPEED sets the fuel off
     float fastT;                // > 0 for half a second after it was last over AC_BLOW_SPEED
-    V3 velLag; float brokenLag; // its velocity and snapped-beam count, trailing a tenth of a second behind
-    float hitSpeed;             // fastest closing speed against a car or another aircraft since the last check
+    V3 velLag;                  // its velocity, trailing a tenth of a second behind
+    float hitSpeed;             // fastest head-on closing speed of its nose against a car or another aircraft since the last check
     int blown, blastNew;        // blew up; blastNew until the renderer has made the fireball
     V3 blastP;                  // where
 } Airframe;

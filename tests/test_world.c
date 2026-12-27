@@ -5,6 +5,7 @@
 #include "../src/maps/spawn.h"
 #include "../src/maps/stations.h"
 #include "check.h"
+#include <stdlib.h>
 
 static World W;
 static const float H = 1.0f / SIM_HZ;
@@ -118,6 +119,43 @@ static void traffic_spawns(void) {
         for (int c = 1; c < W.ncars; c++) CHECK(W.cars[c].damage < 5.0f && !W.cars[c].exploded, "traffic around %s: car %d is %.1f%% damaged after 3 s", DESTS[d].name, c, W.cars[c].damage);
         traffic_clear(&W);
     }
+}
+
+// Hospitals: an ambulance stopped in each drop-off bay settles there; and in New York traffic, an
+// ambulance sent to a scene a few blocks away gets there.
+static void hospitals(void) {
+    for (int h = 0; h < NHOSPITALS; h++) {
+        world_init(&W); world_add_street_poles(&W);
+        W.ncars = 1;
+        V3 p = hospital_pos(h);
+        const VehicleDef *D = vehicle_def(VEH_AMBULANCE);
+        CHECK(!world_point_solid(&W, v3(p.x, terrain_height(p.x, p.z) + 1.0f, p.z)), "%s's bay is inside something", HOSPITALS[h].name);
+        car_build_vehicle(&W.cars[0], VEH_AMBULANCE, v3(p.x, terrain_height(p.x, p.z) + D->spawnH, p.z), -HOSPITALS[h].hdg * 3.14159265f / 180.0f, D->paint);
+        W.cars[0].ctl = (Controls){0, 1, 0, 1};
+        step(2.5f);
+        check_settled(0, HOSPITALS[h].name);
+    }
+    world_init(&W); world_add_street_poles(&W);
+    W.ncars = 1;
+    world_place_car(&W.cars[0], VEH_PICKUP, 2, v3(0.5f, 0.5f, 0.5f));      // Times Square
+    W.cars[0].ctl = (Controls){0, 1, 0, 1};
+    traffic_init(&W, 10, W.cars[0].pos);
+    V3 scene = hospital_pos(1);
+    int slot = traffic_dispatch_ambulance(&W, scene, W.cars[0].pos);
+    CHECK(slot > 0 && W.cars[slot].type == VEH_AMBULANCE && W.cars[slot].siren == 0, "no ambulance sent (slot %d)", slot);
+    float start = slot > 0 ? vlen(vsub(W.cars[slot].pos, scene)) : 0, t = 0;
+    for (; t < 120.0f && slot > 0 && !traffic_on_scene(&W, slot); t += 1 / 30.0f) {
+        traffic_update(&W, 1 / 30.0f, W.cars[0].pos); step(1 / 30.0f);
+        if (getenv("DBGAMB") && fmodf(t, 5.0f) < 1 / 30.0f) printf("  t %.0f: %.0f m to go, responding %d, type %d, speed %.1f\n", t, vlen(vsub(W.cars[slot].pos, scene)), traffic_responding(slot), W.cars[slot].type, vlen(W.cars[slot].vel));
+    }
+    printf("ambulance sent from %.0f m away: on the scene after %.0f s, siren %d, damage %.0f%%\n", start, t, slot > 0 ? W.cars[slot].siren : -1, slot > 0 ? W.cars[slot].damage : 0);
+    CHECK(slot > 0 && traffic_on_scene(&W, slot) && W.cars[slot].siren, "the ambulance should reach the scene with its siren on");
+    if (slot > 0) {
+        traffic_release(&W, slot);
+        for (int f = 0; f < 60; f++) { traffic_update(&W, 1 / 30.0f, W.cars[0].pos); step(1 / 30.0f); }
+        CHECK(!traffic_responding(slot) && !W.cars[slot].siren, "released, it should go back to traffic");
+    }
+    traffic_clear(&W);
 }
 
 static void sea_level(void) {
@@ -242,5 +280,6 @@ int main(void) {
     sea_level();
     spawns();
     traffic_spawns();
+    hospitals();
     return check_summary("world");
 }

@@ -143,12 +143,22 @@ within about 15 m of the airliner or the helicopter on the ground, stop, and pre
 fuel across (the helicopter fills in about 8 seconds, the airliner in about 16). **R** also puts an
 aircraft back with full tanks.
 
-Hit anything at over 120 kt in the airliner or the helicopter (the ground nose-first, the sea, a
-building, a car or truck, another aircraft) and the fuel goes up: a fireball rolls on the way you were
-going, pieces of skin are thrown out, and the blast throws and crushes cars nearby and knocks over
-anyone on foot. The wreck burns for over a minute; **R** puts the aircraft back. Rolling down the
-runway or landing on the wheels faster than 120 kt is fine, and a hit below 120 kt only breaks it
-up the way it always has.
+Hit something nose-first or head-on at over 120 kt in the airliner or the helicopter (diving into
+the ground or the sea, flying into a building, ploughing into a car, truck or another aircraft with
+the nose) and the fuel goes up: a fireball rolls on the way you were going, pieces of skin are thrown
+out, and the blast throws and crushes cars nearby and knocks over anyone on foot. You are thrown
+clear and land on foot to one side of it, knocked flat. The wreck burns for over a minute. A belly
+landing, a wingtip catching the ground or a car clipped by a wing only breaks the aircraft up, as
+does any hit below 120 kt; rolling down the runway or landing on the wheels is fine at any speed.
+
+**Ambulance rescues.** A crash leaves someone hurt on the ground: a traffic car wrecked, a filling
+station blown up, an aircraft that went up. A panel at the top of the screen says how far away
+they are. In the ambulance, a red beacon and an on-screen marker show where. Stop beside them for
+two seconds to load them, then get them to the nearest hospital's blue drop-off bay (one in each
+region, with a red-cross sign: Town General, Midtown Medical Center in New York, Airport Medical, and
+Queens Hospital at LaGuardia) before the clock runs out. A green beacon marks the bay. A station or
+aircraft blast also sends an AI ambulance through the traffic, siren on: if it gets there first and
+you haven't loaded the patient, it takes them.
 
 The town has the proving ground: a launch ramp straight ahead, a
 crash-test wall behind you, concrete pillars, a warehouse district off a service road to the right,

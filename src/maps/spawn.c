@@ -26,6 +26,17 @@ V3 dest_pos(int d) {
     float ox = D->reg >= 0 ? region_get(D->reg)->ox : 0, oz = D->reg >= 0 ? region_get(D->reg)->oz : 0;
     return v3(D->x + ox, 0, D->z + oz);
 }
+const Hospital HOSPITALS[NHOSPITALS] = {
+    {"TOWN GENERAL", REG_TOWN, -70, 50, 0},
+    {"MIDTOWN MEDICAL CENTER", REG_NEWYORK, -4, 120, 90},
+    {"AIRPORT MEDICAL", REG_AIRPORT, -3.5f, 34, 90},
+    {"QUEENS HOSPITAL", REG_LGA, 40, 165, 0},
+};
+V3 hospital_pos(int h) {
+    const Hospital *H = &HOSPITALS[h];
+    return v3(H->x + region_get(H->reg)->ox, 0, H->z + region_get(H->reg)->oz);
+}
+
 const AirSpot AIRSPOTS[NAIRSPOTS] = {
     // The airliner at either end of every runway, nose down the runway (the number is the heading it takes off on).
     {"THE AIRPORT  -  AIRLINER, RUNWAY 09", REG_AIRPORT, AC_AIRLINER, AP_RWY_X0 + 46.0f, 0.5f * (AP_RWY_Z0 + AP_RWY_Z1), -1, 0, 4},

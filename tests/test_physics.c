@@ -386,20 +386,29 @@ int main(int argc, char **argv) {
         }
         printf("airliner landing at 135 kt, sinking up to %.1f m/s: blew up %d, wrecked %d, bent beams %d, %.0f kt now\n", sinkMax, A->blown, A->wrecked, airframe_damaged_beams(A), A->airspeed * 1.944f);
         CHECK(!A->blown && !A->wrecked, "a firm landing at 135 kt is not a crash");
-        // Rolling into a fuel truck parked across the runway, at 130 kt and at 100 kt.
-        const float kt[2] = {130, 100};
-        for (int k = 0; k < 2; k++) {
+        // A belly flop at 135 kt: dropped flat from 2 m, sinking 9 m/s. It breaks up; it does not go up.
+        world_init(&W); W.ncars = 0;
+        A = &W.air[W.flyable]; A->pilot = 1; A->thr = 0;
+        f = A->fwd;
+        for (int i = 0; i < A->c.nn; i++) { A->c.n[i].p.y += 2.0f; A->c.n[i].v = vadd(vscale(f, 69.5f), v3(0, -9.0f, 0)); }
+        for (int t = 0; t < (int)(5 * SIM_HZ); t++) { A->pitch = 0; world_substep(&W, H); }
+        printf("airliner belly flop at 135 kt, 9 m/s down: blew up %d, wrecked %d, damaged beams %d\n", A->blown, A->wrecked, airframe_damaged_beams(A));
+        CHECK(!A->blown && airframe_damaged_beams(A) > 0, "a belly flop should break it, not blow it up");
+        // Rolling into a fuel truck parked across the runway at 130 kt and at 100 kt, and at 130 kt
+        // into one parked under the wing.
+        const float kt[3] = {130, 100, 130};
+        for (int k = 0; k < 3; k++) {
             world_init(&W); W.ncars = 1;
             A = &W.air[W.flyable]; A->pilot = 1; A->thr = 0.5f;
             f = A->fwd;
-            V3 at = vadd(A->pos, vscale(f, 90));
+            V3 at = vadd(vadd(A->pos, vscale(f, 90)), vscale(A->right, k == 2 ? 14.0f : 0.0f));
             const VehicleDef *D = vehicle_def(VEH_FUELTRUCK);
             car_build_vehicle(&W.cars[0], VEH_FUELTRUCK, v3(at.x, terrain_height(at.x, at.z) + D->spawnH, at.z), atan2f(f.x, f.z), D->paint);
             for (int i = 0; i < A->c.nn; i++) A->c.n[i].v = vscale(f, kt[k] / 1.944f);
             int t = 0;
             for (; t < (int)(4 * SIM_HZ) && !A->blown; t++) { A->pitch = 0; world_substep(&W, H); }
-            printf("airliner into a fuel truck at %.0f kt: blew up %d after %.2f s, truck damage %.0f%%, snapped beams %d\n", kt[k], A->blown, t / SIM_HZ, (car_update_damage(&W.cars[0]), W.cars[0].damage), A->nbroken);
-            CHECK(A->blown == (k == 0), "into a truck at %.0f kt it should %s", kt[k], k == 0 ? "blow up" : "not blow up");
+            printf("airliner into a fuel truck %s at %.0f kt: blew up %d after %.2f s, truck damage %.0f%%, snapped beams %d\n", k == 2 ? "under the wing" : "ahead", kt[k], A->blown, t / SIM_HZ, (car_update_damage(&W.cars[0]), W.cars[0].damage), A->nbroken);
+            CHECK(A->blown == (k == 0), "into a truck %s at %.0f kt it should %s", k == 2 ? "under the wing" : "ahead", kt[k], k == 0 ? "blow up" : "not blow up");
         }
     }
     {   // The helicopter on the pad: spool up, lift off at ~70% collective, settle into a hover, fly

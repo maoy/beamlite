@@ -10,6 +10,7 @@
 #include "gfx/crash_fx.h"
 #include "gfx/destruction_fx.h"
 #include "gfx/duck_draw.h"
+#include "game/rescue.h"
 #include "gfx/env.h"
 #include "gfx/markings.h"
 #include "gfx/materials.h"
@@ -119,6 +120,7 @@ void draw_scene(Game *g) {
     if (pbrOn) { pbrOn = 0; post_paint_end(); }
     rlNormal3f(0, 0, 1);
     post_end_objects();
+    rescue_draw_world(g);
     draw_shards();
     rlDrawRenderBatchActive();
     rlDisableDepthMask();
@@ -139,6 +141,7 @@ void draw_scene(Game *g) {
     post_emissive_begin(3.5f); draw_signal_lamps(1); post_emissive_end();
     if (g->world.flyable >= 0 && !g->beamView) draw_airliner_lights(&g->world.air[g->world.flyable], (float)game_time(), lightsOn || player.flying == 1);
     if (g->world.heli >= 0 && !g->beamView) draw_heli_lights(&g->world.air[g->world.heli], (float)game_time(), lightsOn || player.flying == 2);
+    rescue_draw_glow(g);
     post_emissive_begin(0.5f); draw_signal_lamps(0); post_emissive_end();
     if (lightsOn) {
         rlDrawRenderBatchActive();
@@ -182,7 +185,7 @@ void draw_screen(Game *g) {
     else if (player.flying) draw_flight_hud(g->ap, &g->world, g->slowmo, g->paused, g->help);
     else if (player.onFoot) draw_foot_hud(&g->world, g->help);
     else draw_hud(pc, &g->world, g->vF, pickerOpen ? (Controls){0} : g->ctl, g->slowmo, g->paused, g->help);
-    if (!noHud) { draw_law_hud(); draw_duck_hud(&g->world, g->dt); }
+    if (!noHud) { draw_law_hud(); draw_duck_hud(&g->world, g->dt); rescue_draw_hud(g); }
     if (pickerOpen) draw_picker();
     if (teleOpen) draw_teleport(&g->world);
 

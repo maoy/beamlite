@@ -136,16 +136,29 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   controls die and the buckled wings stop lifting. Skin whose frame has pulled apart is no longer
   drawn, so breaks show as gaps. Wreckage scraping the ground throws dust and sparks. Breaking
   up on land, or violently on water, starts a fuel fire with smoke that burns down over about a minute.
-  A hit at over 120 kt sets the fuel off (`airframe_check_blow` in `src/sim/blast.c`, checked 150
-  times a second). Within half a second of being over 120 kt, it counts as a hit when the airframe's
-  velocity jerks by more than 5 m/s against where it was a tenth of a second earlier (the ground,
-  a building, the sea), when three more beams snap, or when it meets a car or another aircraft at
-  over 12 m/s closing speed (an airliner can flatten a truck without slowing much). A sudden speed-up
-  never counts. Wheels on a runway, even a firm landing, change its speed by a metre or two a second
-  and pass. Then it is wrecked, a third of the beams near its centre let go, and a blast
+  A nose-first or head-on hit at over 120 kt sets the fuel off (`airframe_check_blow` in
+  `src/sim/blast.c`, checked 150 times a second). Within half a second of being over 120 kt, it
+  counts when the airframe loses more than 5 m/s against its velocity a tenth of a second earlier
+  while it was diving steeper than 10 degrees (into the ground or the sea), or with at least 70% of
+  the loss along its nose (a wall, a hangar). It also counts when its nose (ahead of the centre by a
+  third of the way to the nose, within the fuselage's width, closing mostly along the nose) meets a
+  car or another aircraft at over 12 m/s (an airliner can flatten a truck without slowing much). A
+  belly landing comes in nearly level and loses vertical speed; a wingtip or a slide loses it across
+  the nose: those only break it up. Then it is wrecked, a third of the beams near its centre let go, and a blast
   (`world_blast`: 34 m and 26 m/s for the airliner, 20 m and 18 m/s for the helicopter) kicks every
   node near it, its own included, so it comes apart. The renderer adds a fireball carried on at a
-  third of its speed, smoke, sparks, skin debris and, over the bay, a burst of spray.
+  third of its speed, smoke, sparks, skin debris and, over the bay, a burst of spray. The pilot is
+  thrown clear: on foot, to one side of the blast, and knocked down by it (`game/simulate.c`).
+- **Rescues** (`src/game/rescue.c`): one casualty at a time, placed on clear dry ground near a
+  traffic car that passes 35% damage, a filling station blast or an aircraft blast. In the
+  ambulance, stopped within 9 m of them for 2 s, they are loaded and the clock starts: 45 s plus
+  the straight-line distance to the nearest hospital at 11 m/s. Stopped within 9 m of that
+  hospital's bay (`HOSPITALS` in `src/maps/spawn.c`), they are handed over. Station and aircraft
+  blasts also call `traffic_dispatch_ambulance` (`src/sim/traffic.c`): the AI car furthest from the
+  player is rebuilt as an ambulance at least 80 m from the scene and out of the player's sight,
+  and routes to the scene the way a patrol car routes to the player in a pursuit (signals ignored,
+  siren on, straight at it once in sight). It pulls up within 22 m. Six seconds after it stops there,
+  if the player has not loaded the patient, it takes them and rejoins the traffic.
   In the bay, drag rises with speed, so water stops a fast node almost dead: a dive tears the
   airframe apart in spray, while a gentle ditching leaves it whole and afloat. Flames go out
   under water.

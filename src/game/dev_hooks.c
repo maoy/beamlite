@@ -12,6 +12,7 @@
 #include "game/sound.h"
 #include "game/state.h"
 #include "game/walker.h"
+#include "game/rescue.h"
 #include "game/world_flow.h"
 #include "ui/teleport.h"
 #include "regions/region_info.h"
@@ -203,9 +204,19 @@ static void print_state(const Game *g) {
     const Airframe *A = player.flying && g->ap ? g->ap : NULL;
     V3 at = A ? A->pos : player.onFoot ? player.walker.p : c->pos;
     printf("state frame=%d flying=%d foot=%d vehicle=%d x=%.1f z=%.1f hdg=%.0f kmh=%.0f paused=%d slow=%d cam=%d beam=%d help=%d fancy=%d "
-           "weather=%d light=%d traffic=%d cars=%d teleport=%d picker=%d muted=%d siren=%d throttle=%.2f flaps=%.2f\n",
+           "weather=%d light=%d traffic=%d cars=%d teleport=%d picker=%d muted=%d siren=%d throttle=%.2f flaps=%.2f rescue=%d\n",
            fr, player.flying, player.onFoot, c->type, at.x, at.z, atan2f(c->fwd.z, c->fwd.x) * 180.0f / PI, vlen(c->vel) * 3.6f, g->paused, g->slowmo, g->camMode, g->beamView, g->help, g->fancy,
-           weather, envIdx, player.trafficOn, g->world.ncars, teleOpen, pickerOpen, soundOff, c->siren, A ? A->thr : 0.0f, A ? A->flaps : 0.0f);
+           weather, envIdx, player.trafficOn, g->world.ncars, teleOpen, pickerOpen, soundOff, c->siren, A ? A->thr : 0.0f, A ? A->flaps : 0.0f, rescue_state());
+}
+
+// BEAMLITE_CASUALTY=<right>,<ahead>[,<dispatch>]: 40 frames in, someone hurt that far to the right of and
+// ahead of the player's car (and, with dispatch 1, an AI ambulance sent).
+void hooks_casualty(Game *g) {
+    if (!hooks.prof || !getenv("BEAMLITE_CASUALTY") || prof_frames[0] + prof_frames[1] != 40) return;
+    float r = 0, a = 0; int disp = 0;
+    sscanf(getenv("BEAMLITE_CASUALTY"), "%f,%f,%d", &r, &a, &disp);
+    const Car *pc = &g->world.cars[0];
+    rescue_casualty(&g->world, vadd(pc->pos, vadd(vscale(pc->right, r), vscale(pc->fwd, a))), disp, g->playerAt);
 }
 
 // BEAMLITE_SHOT=path.png, BEAMLITE_SHOT_FRAMES=120,300 (default 120): one file per frame, numbered

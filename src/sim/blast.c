@@ -55,21 +55,24 @@ void world_blast(World *w, V3 o, float R, float dv) {
     for (int i = 0; i < w->nplanes; i++) if (blast_body(&w->air[i].c, o, R, dv)) w->air[i].asleep = 0;
 }
 
-// An aircraft that hits something at speed goes up: within half a second of being over AC_BLOW_SPEED
-// (the hit itself slows it down), its velocity jerked by more than AC_HIT_DV against where it was a
-// tenth of a second ago (the ground, a building, the sea), beams snapped, or it met a car or another
-// aircraft fast (an airliner can flatten a truck without slowing much). A landing on the wheels, even
-// a firm one, changes the speed by a metre or two a second and breaks nothing.
+// An aircraft that hits something nose-first or head-on at speed goes up: within half a second of
+// being over AC_BLOW_SPEED (the hit itself slows it down), it lost more than AC_HIT_DV of speed within
+// a tenth of a second (see above for which hits count), or its nose met a car or another aircraft
+// fast (an airliner can flatten a truck without slowing much; see sim/airframes.c).
 void airframe_check_blow(World *w, Airframe *A, float dt) {
     airframe_update_frame(A);
     float k = fminf(1.0f, dt / 0.1f);
-    // (Only while it is not speeding up: a hit takes speed off or turns it; nothing hits it faster.)
-    float jerk = vlen(A->vel) < vlen(A->velLag) + 1.0f ? vlen(vsub(A->vel, A->velLag)) : 0.0f, snapped = (float)A->nbroken - A->brokenLag;
+    // Nose-first or head-on only. A hit loses speed; it counts if it came in diving steeper than
+    // AC_DIVE (into the ground or the sea) or lost the speed mostly along its nose (a wall, a hangar).
+    // A belly landing comes in nearly level and loses vertical speed; a wingtip catching or a slide
+    // loses it across the nose: those only break the airframe up.
+    V3 lost = vsub(A->velLag, A->vel);
+    float lagSpeed = vlen(A->velLag), dive = lagSpeed > 1.0f ? -A->velLag.y / lagSpeed : 0.0f;
+    float jerk = (dive > AC_DIVE || vdot(lost, A->fwd) > AC_HEADON * vlen(lost)) ? vlen(lost) : 0.0f;
     A->velLag = vadd(A->velLag, vscale(vsub(A->vel, A->velLag), k));
-    A->brokenLag += ((float)A->nbroken - A->brokenLag) * k;
     if (vlen(A->vel) > AC_BLOW_SPEED) A->fastT = 0.5f; else A->fastT -= dt;
     float met = A->hitSpeed; A->hitSpeed = 0.0f;
-    if (A->blown || A->fastT <= 0.0f || (jerk < AC_HIT_DV && snapped < AC_HIT_BEAMS && met < AC_HIT_CONTACT)) return;
+    if (A->blown || A->fastT <= 0.0f || (jerk < AC_HIT_DV && met < AC_HIT_CONTACT)) return;
     int heli = A->kind == AC_HELI;
     A->blown = 1; A->blastNew = 1; A->wrecked = 1; A->blastP = A->pos;
     if (heli) A->rotorBroken = 1;

@@ -35,6 +35,13 @@ int traffic_pursuing(void);
 int traffic_is_police(int slot);                    // an AI patrol car
 float traffic_police_dist(const World *w, V3 p);    // to the nearest patrol car that can still drive (1e9: none)
 
+// Ambulances. One AI car is rebuilt out of sight as an ambulance and drives to the scene with its
+// siren on (-1: no traffic in that region). It waits there until released, then rejoins traffic.
+int traffic_dispatch_ambulance(World *w, V3 scene, V3 player);
+int traffic_responding(int slot);                   // still on its call
+int traffic_on_scene(const World *w, int slot);     // stopped at the scene
+void traffic_release(World *w, int slot);
+
 // Signals, for rendering: one head per junction approach.
 int traffic_signal_count(void);
 // Head centre (5.4 m up, over the approach lane, on the far side of the junction), the direction it

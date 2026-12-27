@@ -61,6 +61,16 @@ static float collide_shell(Car *C, Airframe *A) {
     return closing;
 }
 
+// Is something at p, moving at v, in front of the airframe's nose and met head-on? Ahead of the
+// centre by more than a third of the way to the nose, within the fuselage's width either side, and
+// closing mostly along the nose.
+static int nose_on(const Airframe *A, V3 p, V3 v) {
+    V3 d = vsub(p, A->pos), rel = vsub(A->vel, v);
+    float nose = A->kind == AC_HELI ? 2.0f : vdot(vsub(A->c.n[A->noseNode].p, A->pos), A->fwd);
+    float rl = vlen(rel);
+    return vdot(d, A->fwd) > 0.33f * nose && fabsf(vdot(d, A->right)) < (A->kind == AC_HELI ? 2.5f : 6.0f) && rl > 1e-3f && vdot(rel, A->fwd) > AC_HEADON * rl;
+}
+
 // Per substep: wake airframes that a car is near, simulate the awake ones, put quiet ones back to sleep.
 void airframes_substep(World *w, float h, int phase) {
     for (int ai = 0; ai < w->nplanes; ai++) {
@@ -88,14 +98,15 @@ void airframes_substep(World *w, float h, int phase) {
                 Car *c = &w->cars[ci];
                 if (!c->active) continue;
                 float hit = fmaxf(collide_cars(c, &A->c), collide_shell(c, A));
-                A->hitSpeed = fmaxf(A->hitSpeed, hit);
+                if (hit > 0 && nose_on(A, c->pos, c->vel)) A->hitSpeed = fmaxf(A->hitSpeed, hit);
             }
             for (int bi = 0; bi < ai; bi++) {                       // aircraft against each other (once per pair)
                 Airframe *B = &w->air[bi];
                 if (B->asleep) continue;
                 float hit = collide_cars(&A->c, &B->c);
                 if (A->kind == AC_HELI) hit = fmaxf(hit, collide_shell(&A->c, B)); else if (B->kind == AC_HELI) hit = fmaxf(hit, collide_shell(&B->c, A));
-                A->hitSpeed = fmaxf(A->hitSpeed, hit); B->hitSpeed = fmaxf(B->hitSpeed, hit);
+                if (hit > 0 && nose_on(A, B->pos, B->vel)) A->hitSpeed = fmaxf(A->hitSpeed, hit);
+                if (hit > 0 && nose_on(B, A->pos, A->vel)) B->hitSpeed = fmaxf(B->hitSpeed, hit);
             }
         } else if (!A->asleep) {
             airframe_integrate(w, A, h);
