@@ -155,9 +155,20 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   thrown clear: on foot, to one side of the blast, and knocked down by it (`game/simulate.c`).
 - **Rescues** (`src/game/rescue.c`): one casualty at a time, placed on clear dry ground near a
   traffic car that passes 35% damage, a filling station blast or an aircraft blast. In the
-  ambulance, stopped within 9 m of them for 2 s, they are loaded and the clock starts: 45 s plus
-  the straight-line distance to the nearest hospital at 11 m/s. Stopped within 9 m of that
-  hospital's bay (`HOSPITALS` in `src/maps/spawn.c`), they are handed over. Station and aircraft
+  ambulance, stopped within 9 m of them for 2 s, they are loaded. Their condition (100 to 0) loses
+  0.1 a second while they wait, and once aboard enough to spend half of it on a steady trip: 50
+  over an ETA of 30 s plus the straight-line distance at 11 m/s (40 m/s by helicopter). On top of
+  that, the carrier's acceleration (its velocity change per frame, smoothed over 0.08 s) past
+  8 m/s^2 costs 1.5 points per m/s of speed change beyond it: firm braking is under the line, a
+  60 km/h wall hit costs about 20. Stopped within 9 m of that hospital's bay (`HOSPITALS` in
+  `src/maps/spawn.c`), they are handed over for ten points per percent left, times 1 + 0.5 per
+  save in a row (at most 3). A casualty between the regions or over 700 m from every hospital is
+  an airlift: the helicopter loads them landed within 15 m and delivers to the hospital's helipad,
+  found by `hospital_helipad` (the nearest spot 20 to 80 m from the bay where `landing_clear`
+  passes: dry, level within 1.5 m, nothing solid up to rotor height within 8 m and no tree
+  canopy reaching in; open ground first, then anywhere off the traffic lanes). On shift (**1**),
+  `new_call` puts the next casualty 4 s after the last one: on a street 150 to 600 m away in the
+  ambulance, or on clear open ground between the regions 600 to 1500 m away in the helicopter. Station and aircraft
   blasts also call `traffic_dispatch_ambulance` (`src/sim/traffic.c`): the AI car furthest from the
   player is rebuilt as an ambulance at least 80 m from the scene and out of the player's sight,
   and routes to the scene the way a patrol car routes to the player in a pursuit (signals ignored,

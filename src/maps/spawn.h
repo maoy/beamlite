@@ -18,6 +18,14 @@ typedef struct { const char *name; int reg; float x, z, hdg; } Hospital;
 #define NHOSPITALS 4
 extern const Hospital HOSPITALS[NHOSPITALS];
 V3 hospital_pos(int h);
+// A helipad by each hospital, for the air ambulance: the nearest clear, flat, dry spot 20 to 80 m from
+// its bay, off the road where there is one (found the first time it is asked for, then kept;
+// hospital_helipads_forget after the world is rebuilt). y is the ground there.
+V3 hospital_helipad(const World *w, int h);
+void hospital_helipads_forget(void);
+// Is there room to land a helicopter at p: dry, nothing solid (trunks, buildings, poles) within r
+// of it up to rotor height, and the ground within 1.5 m of level across it?
+int landing_clear(const World *w, V3 p, float r);
 
 // Places the flyable aircraft can be brought to (teleport menu, after the DESTS): the airliner lined up on
 // a runway, or the helicopter on a pad. tail is the direction from nose to tail; car is the DESTS entry

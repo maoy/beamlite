@@ -136,6 +136,13 @@ static void hospitals(void) {
         check_settled(0, HOSPITALS[h].name);
     }
     world_init(&W); world_add_street_poles(&W);
+    hospital_helipads_forget();
+    for (int h = 0; h < NHOSPITALS; h++) {
+        V3 pad = hospital_helipad(&W, h), bay = hospital_pos(h);
+        float d = sqrtf((pad.x - bay.x) * (pad.x - bay.x) + (pad.z - bay.z) * (pad.z - bay.z));
+        printf("%s helipad %.0f m from the bay, on %s\n", HOSPITALS[h].name, d, road_at(pad.x, pad.z) ? "a road" : "open ground");
+        CHECK(d >= 19.0f && d <= 81.0f && landing_clear(&W, pad, 8.0f), "%s has no clear helipad", HOSPITALS[h].name);
+    }
     W.ncars = 1;
     world_place_car(&W.cars[0], VEH_PICKUP, 2, v3(0.5f, 0.5f, 0.5f));      // Times Square
     W.cars[0].ctl = (Controls){0, 1, 0, 1};

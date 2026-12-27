@@ -146,6 +146,11 @@ void hooks_fkey(int *pressed) {
 void hooks_car_controls(Controls *ctl) {
     if (hooks.prof && !hooks.crash) { (*ctl).throttle = 0.5f; (*ctl).steer = 0.3f * sinf((prof_frames[0] + prof_frames[1]) / 120.0f); }
     if (hooks.drive) { (*ctl).throttle = getenv("BEAMLITE_GAS") ? (float)atof(getenv("BEAMLITE_GAS")) : 0.3f; (*ctl).steer = 0; }
+    // BEAMLITE_GAS2=<frame>,<throttle>,<brake>;...: change pedals from each frame on
+    for (const char *q = hooks.drive ? getenv("BEAMLITE_GAS2") : NULL; q && *q; q = strchr(q, ';') ? strchr(q, ';') + 1 : NULL) {
+        int at = 0; float gas = 0, brake = 0;
+        if (sscanf(q, "%d,%f,%f", &at, &gas, &brake) >= 2 && prof_frames[0] + prof_frames[1] >= at) { (*ctl).throttle = brake > 0 ? 0 : gas; (*ctl).brake = brake; }
+    }
 }
 
 void hooks_heli_controls(Airframe *A) {
@@ -204,19 +209,22 @@ static void print_state(const Game *g) {
     const Airframe *A = player.flying && g->ap ? g->ap : NULL;
     V3 at = A ? A->pos : player.onFoot ? player.walker.p : c->pos;
     printf("state frame=%d flying=%d foot=%d vehicle=%d x=%.1f z=%.1f hdg=%.0f kmh=%.0f paused=%d slow=%d cam=%d beam=%d help=%d fancy=%d "
-           "weather=%d light=%d traffic=%d cars=%d teleport=%d picker=%d muted=%d siren=%d throttle=%.2f flaps=%.2f rescue=%d\n",
+           "weather=%d light=%d traffic=%d cars=%d teleport=%d picker=%d muted=%d siren=%d throttle=%.2f flaps=%.2f rescue=%d cond=%.1f\n",
            fr, player.flying, player.onFoot, c->type, at.x, at.z, atan2f(c->fwd.z, c->fwd.x) * 180.0f / PI, vlen(c->vel) * 3.6f, g->paused, g->slowmo, g->camMode, g->beamView, g->help, g->fancy,
-           weather, envIdx, player.trafficOn, g->world.ncars, teleOpen, pickerOpen, soundOff, c->siren, A ? A->thr : 0.0f, A ? A->flaps : 0.0f, rescue_state());
+           weather, envIdx, player.trafficOn, g->world.ncars, teleOpen, pickerOpen, soundOff, c->siren, A ? A->thr : 0.0f, A ? A->flaps : 0.0f, rescue_state(), rescue_condition());
 }
 
 // BEAMLITE_CASUALTY=<right>,<ahead>[,<dispatch>]: 40 frames in, someone hurt that far to the right of and
 // ahead of the player's car (and, with dispatch 1, an AI ambulance sent).
 void hooks_casualty(Game *g) {
     if (!hooks.prof || !getenv("BEAMLITE_CASUALTY") || prof_frames[0] + prof_frames[1] != 40) return;
-    float r = 0, a = 0; int disp = 0;
-    sscanf(getenv("BEAMLITE_CASUALTY"), "%f,%f,%d", &r, &a, &disp);
+    float r = 0, a = 0; int disp = 0, air = 0;            // ...,<air>: 1 makes it an airlift wherever it is
+    sscanf(getenv("BEAMLITE_CASUALTY"), "%f,%f,%d,%d", &r, &a, &disp, &air);
     const Car *pc = &g->world.cars[0];
-    rescue_casualty(&g->world, vadd(pc->pos, vadd(vscale(pc->right, r), vscale(pc->fwd, a))), disp, g->playerAt);
+    const Airframe *A = player.flying && g->ap ? g->ap : NULL;
+    V3 at = A ? A->pos : pc->pos, right = A ? A->right : pc->right, fwd = A ? A->fwd : pc->fwd;
+    rescue_casualty(&g->world, vadd(at, vadd(vscale(right, r), vscale(fwd, a))), disp, g->playerAt);
+    if (air) rescue_force_airlift();
 }
 
 // BEAMLITE_SHOT=path.png, BEAMLITE_SHOT_FRAMES=120,300 (default 120): one file per frame, numbered

@@ -12,6 +12,7 @@
 #include "game/dev_hooks.h"
 #include "game/game.h"
 #include "game/police.h"
+#include "game/rescue.h"
 #include "game/sound.h"
 #include "game/state.h"
 #include "game/walker.h"
@@ -219,6 +220,7 @@ void input_keys(Game *g) {
     customize_frame(g);
     if (customOpen) return;                          // the customize menu has the keys (and the mouse over it)
     vehicle_keys(g);
+    if (IsKeyPressed(KEY_ONE) && !teleOpen && !pickerOpen) rescue_toggle_shift(g);   // on call / off duty (before the menu can take the key)
     teleport_keys(g);
     toggle_keys(g);
     enter_exit(g);

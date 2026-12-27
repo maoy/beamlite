@@ -37,6 +37,49 @@ V3 hospital_pos(int h) {
     return v3(H->x + region_get(H->reg)->ox, 0, H->z + region_get(H->reg)->oz);
 }
 
+int landing_clear(const World *w, V3 p, float r) {
+    float g = terrain_height(p.x, p.z), lo = g, hi = g;
+    for (int ring = 0; ring <= 3; ring++) {
+        float rr = r * ring / 3.0f;
+        for (int k = 0; k < (ring ? 8 + 4 * ring : 1); k++) {
+            float a = k * 6.2831853f / (8 + 4 * ring);
+            float x = p.x + cosf(a) * rr, z = p.z + sinf(a) * rr, y = terrain_height(x, z);
+            if (sea_dist(x, z) > -2.0f) return 0;                       // the water, or right at its edge
+            lo = fminf(lo, y); hi = fmaxf(hi, y);
+            for (int lv = 0; lv < 3; lv++)
+                if (world_point_solid(w, v3(x, y + 0.8f + lv * 3.5f, z))) return 0;
+        }
+    }
+    if (hi - lo > 1.5f) return 0;
+    for (int i = 0; i < w->ntree; i++) {                               // canopies and lamp heads reach out past the trunk
+        const Tree *t = &w->tree[i];
+        float dx = t->x - p.x, dz = t->z - p.z, reach = r + (t->kind == TREE_POLE ? 1.5f : 4.0f);
+        if (!t->broken && dx * dx + dz * dz < reach * reach) return 0;
+    }
+    return 1;
+}
+static V3 padAt[NHOSPITALS];
+static int padKnown[NHOSPITALS];
+void hospital_helipads_forget(void) { for (int h = 0; h < NHOSPITALS; h++) padKnown[h] = 0; }
+V3 hospital_helipad(const World *w, int h) {
+    if (padKnown[h]) return padAt[h];
+    V3 bay = hospital_pos(h), best = bay;
+    int found = 0;
+    for (int pass = 0; pass < 3 && !found; pass++)                     // open ground first, then off the traffic lanes, then anywhere
+        for (float r = 20.0f; r <= 80.0f && !found; r += 5.0f)
+            for (int k = 0; k < 24 && !found; k++) {
+                float a = k * 0.2617994f + r * 0.05f;
+                V3 q = v3(bay.x + cosf(a) * r, 0, bay.z + sinf(a) * r);
+                int rd = road_at(q.x, q.z);
+                if ((pass == 0 && rd != 0) || (pass == 1 && (rd == 1 || rd == 2))) continue;
+                if (!landing_clear(w, q, 8.0f)) continue;
+                best = q; found = 1;
+            }
+    best.y = terrain_height(best.x, best.z);
+    padAt[h] = best; padKnown[h] = found;
+    return best;
+}
+
 const AirSpot AIRSPOTS[NAIRSPOTS] = {
     // The airliner at either end of every runway, nose down the runway (the number is the heading it takes off on).
     {"THE AIRPORT  -  AIRLINER, RUNWAY 09", REG_AIRPORT, AC_AIRLINER, AP_RWY_X0 + 46.0f, 0.5f * (AP_RWY_Z0 + AP_RWY_Z1), -1, 0, 4},

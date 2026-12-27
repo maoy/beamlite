@@ -157,9 +157,23 @@ station blown up, an aircraft that went up. A panel at the top of the screen say
 they are. In the ambulance, a red beacon and an on-screen marker show where. Stop beside them for
 two seconds to load them, then get them to the nearest hospital's blue drop-off bay (one in each
 region, with a red-cross sign: Town General, Midtown Medical Center in New York, Airport Medical, and
-Queens Hospital at LaGuardia) before the clock runs out. A green beacon marks the bay. A station or
-aircraft blast also sends an AI ambulance through the traffic, siren on: if it gets there first and
-you haven't loaded the patient, it takes them.
+Queens Hospital at LaGuardia) before their condition runs out. A green beacon marks the bay. The
+condition bar drains on the way (a longer trip drains it slower, so the nearest hospital is always
+reachable at a steady pace), and every hard jolt costs: a kerb taken fast a point or two, a 60 km/h
+wall hit about twenty. Ordinary braking and acceleration cost nothing. A station or aircraft blast
+also sends an AI ambulance through the traffic, siren on: if it gets there first and you haven't
+loaded the patient, it takes them.
+
+Someone hurt out in the country between the towns, or more than 700 m from any hospital, is an
+**airlift**: the ambulance can't take them. Land the helicopter within 15 m of them, then fly them
+to the helipad (a grey pad with a yellow ring and an H) by the nearest hospital.
+
+**Shifts.** Press **1** in the ambulance or the helicopter to go on call. Calls come one after
+another, about four seconds apart: in the ambulance, someone on a street in the region you are in;
+in the helicopter, an airlift out in the country. Crashes still come first. Each delivery scores ten
+points per percent of condition left, times a streak multiplier that rises by 0.5 with each save in
+a row, up to x3. Losing a patient, or letting the other ambulance take one, resets it. Press **1**
+again, or get out, to go off duty and see the shift's total.
 
 The town has the proving ground: a launch ramp straight ahead, a
 crash-test wall behind you, concrete pillars, a warehouse district off a service road to the right,
