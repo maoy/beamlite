@@ -23,6 +23,17 @@ static V3 af_lerp_out(const Airframe *A, int a, int b, float t, float out) {
     V3 p = vlerp(A->c.n[a].p, A->c.n[b].p, t);
     return vadd(p, vscale(vnorm(vlerp(afN[a], afN[b], t)), out));
 }
+// A patch on the fuselage skin between two frames: s along the bay (0 frame r0, 1 frame r1), h between
+// two longerons a and b (outside 0..1 runs on past them), lifted just off the skin; both faces.
+static V3 skin_pt(const Airframe *A, const int *r0, const int *r1, int a, int b, float s, float h) {
+    return vlerp(af_lerp_out(A, r0[a], r0[b], h, 0.03f), af_lerp_out(A, r1[a], r1[b], h, 0.03f), s);
+}
+static void skin_quad(const Airframe *A, const int *r0, const int *r1, int a, int b, float s0, float s1, float h0, float h1, Color col, V3 eye) {
+    V3 p00 = skin_pt(A, r0, r1, a, b, s0, h0), p10 = skin_pt(A, r0, r1, a, b, s1, h0), p11 = skin_pt(A, r0, r1, a, b, s1, h1), p01 = skin_pt(A, r0, r1, a, b, s0, h1);
+    Color g = shade_paint(col, afN[r0[a]], p00, eye, 1.0f);
+    DrawTriangle3D(RV(p00), RV(p10), RV(p11), g); DrawTriangle3D(RV(p00), RV(p11), RV(p01), g);
+    DrawTriangle3D(RV(p00), RV(p11), RV(p10), g); DrawTriangle3D(RV(p00), RV(p01), RV(p11), g);
+}
 // Helicopter parts that aren't skin: the rotors (turning with the rotor angle, coning up under load
 // and drooping at rest, splintered stubs once they've struck something), mast and head, skid tubes.
 static void heli_blade(V3 hub, V3 axis, V3 d, float r0, float r1, float cone, float chord, Color col) {
@@ -101,8 +112,11 @@ void draw_airframe(const Airframe *A, int beamView, V3 eye) {
         }
         return;
     }
-    Color liv = LIVERY[A->seed % 6];
-    const Color pal[7] = {{236, 237, 240, 255}, {196, 198, 202, 255}, liv, {44, 56, 72, 255}, {205, 207, 212, 255}, {176, 178, 184, 255}, {36, 36, 40, 255}};
+    // The airliners are all white: a warm pale belly, white wings, tail and engines, dark glass.
+    int heli = A->kind == AC_HELI;
+    Color liv = heli ? LIVERY[A->seed % 6] : (Color){240, 241, 244, 255};
+    const Color pal[7] = {{236, 237, 240, 255}, heli ? (Color){196, 198, 202, 255} : (Color){236, 214, 200, 255}, liv, {44, 56, 72, 255},
+                          heli ? (Color){205, 207, 212, 255} : (Color){234, 235, 238, 255}, heli ? (Color){176, 178, 184, 255} : (Color){236, 237, 240, 255}, {36, 36, 40, 255}};
     // Blob shadow of the belly, wings and stabilisers (only without real shadows).
     rlDrawRenderBatchActive();
     rlDisableDepthMask();
@@ -144,28 +158,60 @@ void draw_airframe(const Airframe *A, int beamView, V3 eye) {
         if (af_torn(c, t)) continue;
         V3 p[3] = {c->n[t->v[0]].p, c->n[t->v[1]].p, c->n[t->v[2]].p};
         V3 nrm = vnorm(vcross(vsub(p[1], p[0]), vsub(p[2], p[0])));
-        Color col = A->paint[i] == 6 ? (pbrOn ? pbr(pal[6], nrm, MAT_MATTE) : pal[6]) : A->paint[i] == 5 && pbrOn ? pbr(pal[5], nrm, MAT_STEEL) : shade_paint(pal[A->paint[i]], nrm, p[0], eye, 0.6f);
+        Color col = A->paint[i] == 6 ? (pbrOn ? pbr(pal[6], nrm, MAT_MATTE) : pal[6]) : A->paint[i] == 5 && pbrOn && heli ? pbr(pal[5], nrm, MAT_STEEL) : shade_paint(pal[A->paint[i]], nrm, p[0], eye, 0.6f);
         DrawTriangle3D(RV(p[0]), RV(p[1]), RV(p[2]), col);
         if (A->paint[i] == 2) DrawTriangle3D(RV(p[0]), RV(p[2]), RV(p[1]), shade_paint(pal[2], vscale(nrm, -1), p[0], eye, 0.6f));
     }
     if (A->kind == AC_HELI) { draw_heli_parts(A, eye); return; }
-    // Window band and livery cheatline, laid on the deforming skin between frames 2 and 13.
+    // Cabin windows, three to a frame bay, and a door at each end of the cabin, on both sides.
+    Color win = {34, 38, 48, 255}, edge = {120, 122, 128, 255};
     for (int side = 0; side < 2; side++) {
-        int wl = side ? 5 : 0, wh = side ? 4 : 1, cl = side ? 6 : 9, ch = side ? 5 : 0;
+        int wl = side ? 5 : 0, wh = side ? 4 : 1;
         for (int i = 2; i < 13; i++) {
             const int *r0 = A->ring[i], *r1 = A->ring[i + 1];
-            if (af_split(c, r0[wl], r1[wl]) || af_split(c, r0[wh], r1[wh]) || af_split(c, r0[cl], r1[cl]) || af_split(c, r0[wl], r0[wh]) || af_split(c, r1[wl], r1[wh]) || af_split(c, r0[cl], r0[ch])) continue;
-            V3 a0 = af_lerp_out(A, r0[wl], r0[wh], 0.30f, 0.02f), a1 = af_lerp_out(A, r0[wl], r0[wh], 0.52f, 0.02f);
-            V3 b0 = af_lerp_out(A, r1[wl], r1[wh], 0.30f, 0.02f), b1 = af_lerp_out(A, r1[wl], r1[wh], 0.52f, 0.02f);
-            Color g = shade_paint(pal[3], afN[r0[wl]], a0, eye, 1.0f);
-            DrawTriangle3D(RV(a0), RV(b0), RV(b1), g); DrawTriangle3D(RV(a0), RV(b1), RV(a1), g);
-            DrawTriangle3D(RV(a0), RV(b1), RV(b0), g); DrawTriangle3D(RV(a0), RV(a1), RV(b1), g);
-            V3 c0 = af_lerp_out(A, r0[cl], r0[ch], 0.62f, 0.02f), c1 = af_lerp_out(A, r0[cl], r0[ch], 0.86f, 0.02f);
-            V3 d0 = af_lerp_out(A, r1[cl], r1[ch], 0.62f, 0.02f), d1 = af_lerp_out(A, r1[cl], r1[ch], 0.86f, 0.02f);
-            Color lv = shade_paint(liv, afN[r0[cl]], c0, eye, 0.55f);
-            DrawTriangle3D(RV(c0), RV(d0), RV(d1), lv); DrawTriangle3D(RV(c0), RV(d1), RV(c1), lv);
-            DrawTriangle3D(RV(c0), RV(d1), RV(d0), lv); DrawTriangle3D(RV(c0), RV(c1), RV(d1), lv);
+            if (af_split(c, r0[wl], r1[wl]) || af_split(c, r0[wh], r1[wh]) || af_split(c, r0[wl], r0[wh]) || af_split(c, r1[wl], r1[wh])) continue;
+            if (i == 2 || i == 12) {                                     // a door: its outline, below and through the window line
+                const float s0 = 0.30f, s1 = 0.62f, h0 = -0.95f, h1 = 0.64f, ts = 0.022f, th = 0.03f;
+                skin_quad(A, r0, r1, wl, wh, s0, s1, h1 - th, h1, edge, eye);
+                skin_quad(A, r0, r1, wl, wh, s0, s1, h0, h0 + th, edge, eye);
+                skin_quad(A, r0, r1, wl, wh, s0, s0 + ts, h0, h1, edge, eye);
+                skin_quad(A, r0, r1, wl, wh, s1 - ts, s1, h0, h1, edge, eye);
+                skin_quad(A, r0, r1, wl, wh, s0 + 0.06f, s0 + 0.14f, 0.32f, 0.50f, win, eye);   // its little window
+                continue;
+            }
+            for (int w = 0; w < 3; w++) {
+                float sc = (w + 0.5f) / 3.0f;
+                skin_quad(A, r0, r1, wl, wh, sc - 0.085f, sc + 0.085f, 0.26f, 0.58f, win, eye);
+            }
         }
+    }
+    // Winglets: swept back and turned up at each wingtip.
+    for (int sd = 0; sd < 2; sd++) {
+        int le = A->wing[sd][3][0], te = A->wing[sd][3][2];
+        if (af_split(c, le, te)) continue;
+        V3 a = c->n[le].p, b = c->n[te].p, out = vscale(A->right, sd ? -1.0f : 1.0f);
+        V3 up = vadd(vscale(A->up, 2.3f), vscale(out, 0.45f));
+        V3 a2 = vadd(vadd(vlerp(a, b, 0.55f), up), vscale(A->fwd, -0.5f)), b2 = vadd(vadd(b, up), vscale(A->fwd, -0.6f));
+        V3 n = vnorm(vcross(vsub(b, a), vsub(a2, a)));
+        Color w1 = shade_paint(pal[4], n, a, eye, 0.6f), w2 = shade_paint(pal[4], vscale(n, -1), a, eye, 0.6f);
+        DrawTriangle3D(RV(a), RV(b), RV(b2), w1); DrawTriangle3D(RV(a), RV(b2), RV(a2), w1);
+        DrawTriangle3D(RV(a), RV(b2), RV(b), w2); DrawTriangle3D(RV(a), RV(a2), RV(b2), w2);
+    }
+    // Engines: a round white cowling over the six-sided nacelle, a dark fan face and a pale spinner.
+    for (int sd = 0; sd < 2; sd++) {
+        V3 f = v3(0, 0, 0), r = v3(0, 0, 0);
+        int torn = 0;
+        for (int k = 0; k < AF_EN; k++) {
+            f = vadd(f, c->n[A->eng[sd][0][k]].p); r = vadd(r, c->n[A->eng[sd][1][k]].p);
+            torn |= af_split(c, A->eng[sd][0][k], A->eng[sd][1][k]);
+        }
+        if (torn) continue;
+        f = vscale(f, 1.0f / AF_EN); r = vscale(r, 1.0f / AF_EN);
+        V3 ax = vnorm(vsub(f, r));
+        pcyl(vadd(f, vscale(ax, 0.15f)), vsub(r, vscale(ax, 0.1f)), 1.05f, 0.82f, 20, pal[5], MAT_GLOSS, 0);
+        pcyl(vadd(f, vscale(ax, 0.16f)), vadd(f, vscale(ax, 0.10f)), 0.92f, 0.92f, 20, pal[6], MAT_MATTE, 1);
+        pcyl(vadd(f, vscale(ax, 0.10f)), vadd(f, vscale(ax, 0.55f)), 0.30f, 0.02f, 12, (Color){200, 202, 208, 255}, MAT_STEEL, 0);
+        pcyl(vsub(r, vscale(ax, 0.1f)), vsub(r, vscale(ax, 0.6f)), 0.55f, 0.30f, 14, (Color){70, 72, 78, 255}, MAT_STEEL, 0);   // exhaust cone
     }
     // Landing gear: struts and wheels, following the nodes.
     V3 fwd = vnorm(vsub(c->n[A->noseNode].p, c->n[A->tailNode].p)), ax = vnorm(vcross(fwd, v3(0, 1, 0)));

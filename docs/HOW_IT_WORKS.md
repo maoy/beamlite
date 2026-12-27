@@ -106,6 +106,10 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   Car nodes collide with the airframe's skin triangles as well as its nodes, so nothing slips
   through the gaps of the coarse structure. An airframe settles when the world is built, sleeps at zero
   cost, and wakes when a car comes within a metre. The beam view (**B**) shows its structure.
+  They are drawn all white with a warm pale belly (`gfx/aircraft_draw.c`): dark cockpit glass, three
+  cabin windows to each frame bay, a door outlined at each end of the cabin, upturned winglets, and
+  round white engine cowlings with a dark fan face, a spinner and an exhaust cone. The windows, doors
+  and winglets are laid on the deforming skin, so they dent and tear with it.
 - **Flight**: the airliner flies the way BeamNG's aircraft do. There is no rigid-body flight model,
   only forces on nodes. Each lifting surface (three panels per wing, the centre section, both
   stabilisers and the fin) is a quad of nodes. Every substep it reads its own velocity through the
