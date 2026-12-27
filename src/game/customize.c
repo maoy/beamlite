@@ -94,8 +94,8 @@ static void stock(int s, Setup *u) {
     memset(u, 0, sizeof *u);
     for (int i = 0; i < NTUNE; i++) u->tune[i] = tune_default(s, i);
     for (int i = 0; i < NPART; i++) u->part[i] = (unsigned char)part_default(s, i);
-    V3 p = s < VEH_COUNT ? vehicle_def(s)->paint : s == SUB_AIR ? v3(0.94f, 0.945f, 0.957f) : v3(0.78f, 0.12f, 0.16f);
-    u->col[0] = p; u->col[1] = s == SUB_HELI ? v3(0.93f, 0.93f, 0.94f) : v3(0.78f, 0.12f, 0.16f);
+    V3 p = s < VEH_COUNT ? vehicle_def(s)->paint : s == SUB_AIR ? v3(0.94f, 0.945f, 0.957f) : v3(0.93f, 0.93f, 0.94f);
+    u->col[0] = p; u->col[1] = v3(0.78f, 0.12f, 0.16f);
 }
 static void init_all(void) {
     if (ready) return;

@@ -121,7 +121,7 @@ void draw_airframe(const Airframe *A, int beamView, V3 eye) {
     if (A->look.set) {                                  // the customize menu's colours
         Color b = {(unsigned char)(A->look.body.x * 255), (unsigned char)(A->look.body.y * 255), (unsigned char)(A->look.body.z * 255), 255};
         accent = (Color){(unsigned char)(A->look.accent.x * 255), (unsigned char)(A->look.accent.y * 255), (unsigned char)(A->look.accent.z * 255), 255};
-        if (heli) { pal[2] = b; pal[0] = accent; }
+        if (heli) { pal[0] = b; pal[2] = accent; }    // most of the helicopter is pal[0]; pal[2] its stripes
         else {
             pal[0] = pal[4] = pal[5] = b;
             pal[1] = (Color){(unsigned char)(b.r * 0.93f + 8), (unsigned char)(b.g * 0.88f), (unsigned char)(b.b * 0.84f), 255};   // a warmer belly
