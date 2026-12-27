@@ -113,7 +113,7 @@ void wheel_forces(Car *c, float h) {
         V3 ws = vnorm(vcross(wf, n));
         float vl = vdot(vel, wf), vs = vdot(vel, ws);
         int hb = ctl->handbrake && !W->front;
-        float mu = MU_TIRE * c->grip * (hb ? 0.55f : 1.0f);
+        float mu = MU_TIRE * c->grip * D->tyreGrip * (hb ? 0.55f : 1.0f);
 
         float Fy = -vs * N * LAT_STIFF;
         float Fx = drive * W->driveShare;

@@ -2,6 +2,7 @@
 #include "game/camera.h"
 #include "core/util.h"
 #include "gfx/mesh.h"
+#include "game/customize.h"
 #include "game/dev_hooks.h"
 #include "game/game.h"
 #include "game/state.h"
@@ -10,10 +11,11 @@
 void camera_update(Game *g) {
     Car *pc = &g->world.cars[0];
     Vector2 md = GetMouseDelta();
-    int dragging = IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+    int menu = customize_wants_mouse();               // the pointer is on the customize menu
+    int dragging = !menu && (IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsMouseButtonDown(MOUSE_BUTTON_RIGHT));
     if (dragging) { g->camYawOff -= md.x * 0.006f; g->camPitch = fminf(fmaxf(g->camPitch + md.y * 0.004f, 0.02f), 1.4f); g->idleOrbit = 0; }
     else if ((g->idleOrbit += g->dt) > 2.5f) g->camYawOff *= 1.0f - fminf(g->dt * 1.5f, 1.0f);
-    g->camDist = fminf(fmaxf(g->camDist * (1.0f - GetMouseWheelMove() * 0.08f), 3.5f), 40.0f);
+    g->camDist = fminf(fmaxf(g->camDist * (1.0f - (menu ? 0.0f : GetMouseWheelMove()) * 0.08f), 3.5f), 40.0f);
 
     V3 tgt = vadd(pc->pos, v3(0, 0.8f, 0));
     float hdg = atan2f(pc->fwd.z, pc->fwd.x);

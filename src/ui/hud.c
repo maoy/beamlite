@@ -145,6 +145,7 @@ void draw_hud(const Car *pc, const World *w, float vF, Controls ctl, int slowmo,
             "M  teleport      J  traffic",
             "TAB  fly the airliner, then the helicopter (M: bring them to LaGuardia)",
             "F2  sun shadows + ambient occlusion on / off",
+            "F3  customize: parts, tuning, paint (car, airliner, helicopter)",
             "", "Ramp ahead, crash wall behind you, warehouses to the", "right, forest on the hills. Default: towns to the left.",
             "New York: Times Square up 7th Avenue, straight ahead."};
         int n = sizeof lines / sizeof lines[0];

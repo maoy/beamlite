@@ -7,6 +7,7 @@
 #include "gfx/mesh.h"
 #include "gfx/precip.h"
 #include "gfx/skids.h"
+#include "game/customize.h"
 #include "game/destinations.h"
 #include "game/dev_hooks.h"
 #include "game/game.h"
@@ -215,6 +216,8 @@ static void look_keys(Game *g) {
 }
 
 void input_keys(Game *g) {
+    customize_frame(g);
+    if (customOpen) return;                          // the customize menu has the keys (and the mouse over it)
     vehicle_keys(g);
     teleport_keys(g);
     toggle_keys(g);
@@ -229,18 +232,19 @@ void input_controls(Game *g) {
     int down = IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN);
     int left = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT);
     int right = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT);
+    if (customOpen) up = down = left = right = 0;    // typing in the customize menu flies nothing
     g->vF = vdot(pc->vel, pc->fwd);
     g->ctl = (Controls){0, 0, (float)(left - right), IsKeyDown(KEY_SPACE)};
     hooks_car_controls(&g->ctl);
     if (up) { if (g->vF < -1.0f) g->ctl.brake = 1; else g->ctl.throttle = 1; }
     if (down) { if (g->vF > 1.0f) g->ctl.brake = 1; else g->ctl.throttle = -1; }
-    if (pickerOpen || teleOpen) g->ctl = (Controls){0, 0, 0, 1};
+    if (pickerOpen || teleOpen || customOpen) g->ctl = (Controls){0, 0, 0, 1};
     if (player.flying == 2) {
         // Cyclic, pedals and collective go to the helicopter.
         g->ctl = (Controls){0, 0, 0, 1};
         g->ap->pitch = (float)(down - up);
         g->ap->roll = (float)(right - left);
-        g->ap->yaw = (float)(IsKeyDown(KEY_E) - IsKeyDown(KEY_Q));
+        g->ap->yaw = customOpen ? 0.0f : (float)(IsKeyDown(KEY_E) - IsKeyDown(KEY_Q));
         g->ap->thr = fminf(fmaxf(g->ap->thr + 0.35f * g->dt * (float)((IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) - (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))), 0.0f), 1.0f);
         hooks_heli_controls(g->ap);
         if (g->ap->c.exploded) world_respawn_heli(&g->world);
@@ -249,17 +253,17 @@ void input_controls(Game *g) {
         g->ctl = (Controls){0, 0, 0, 1};
         g->ap->pitch = (float)(down - up);
         g->ap->roll = (float)(right - left);
-        g->ap->yaw = (float)(IsKeyDown(KEY_E) - IsKeyDown(KEY_Q));
+        g->ap->yaw = customOpen ? 0.0f : (float)(IsKeyDown(KEY_E) - IsKeyDown(KEY_Q));
         g->ap->thr = fminf(fmaxf(g->ap->thr + 0.5f * g->dt * (float)((IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) - (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))), 0.0f), 1.0f);
-        if (IsKeyPressed(KEY_G)) g->ap->flaps = g->ap->flaps < 0.25f ? 0.5f : g->ap->flaps < 0.75f ? 1.0f : 0.0f;
-        g->ap->brake = IsKeyDown(KEY_SPACE) ? 1.0f : 0.0f;
+        if (IsKeyPressed(KEY_G) && !customOpen) g->ap->flaps = g->ap->flaps < 0.25f ? 0.5f : g->ap->flaps < 0.75f ? 1.0f : 0.0f;
+        g->ap->brake = IsKeyDown(KEY_SPACE) && !customOpen ? 1.0f : 0.0f;
         hooks_plane_controls(g->ap);
         if (g->ap->c.exploded) { world_respawn_plane(&g->world); g->ap->thr = 0; }
     }
     if (player.onFoot && !player.flying) {                        // walking: the car waits with its handbrake on
         float turn = (float)(right - left), walk = (float)(up - down);
         hooks_walk(&turn, &walk);
-        if (pickerOpen || teleOpen) turn = walk = 0;
+        if (pickerOpen || teleOpen || customOpen) turn = walk = 0;
         me_update(&g->world, g->paused ? 0.0f : g->dt * (g->slowmo ? 0.2f : 1.0f), turn, walk, IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT), IsKeyPressed(KEY_SPACE));
         g->ctl = (Controls){0, 0.6f, 0, 1};
     }

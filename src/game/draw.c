@@ -10,6 +10,7 @@
 #include "gfx/crash_fx.h"
 #include "gfx/destruction_fx.h"
 #include "gfx/duck_draw.h"
+#include "game/customize.h"
 #include "game/rescue.h"
 #include "gfx/env.h"
 #include "gfx/markings.h"
@@ -184,9 +185,10 @@ void draw_screen(Game *g) {
     else if (player.flying == 2) draw_heli_hud(g->ap, &g->world, g->slowmo, g->paused, g->help);
     else if (player.flying) draw_flight_hud(g->ap, &g->world, g->slowmo, g->paused, g->help);
     else if (player.onFoot) draw_foot_hud(&g->world, g->help);
-    else draw_hud(pc, &g->world, g->vF, pickerOpen ? (Controls){0} : g->ctl, g->slowmo, g->paused, g->help);
+    else draw_hud(pc, &g->world, g->vF, pickerOpen ? (Controls){0} : g->ctl, g->slowmo, g->paused, g->help && !customOpen);
     if (!noHud) { draw_law_hud(); draw_duck_hud(&g->world, g->dt); rescue_draw_hud(g); }
     if (pickerOpen) draw_picker();
     if (teleOpen) draw_teleport(&g->world);
+    customize_draw();
 
 }

@@ -208,6 +208,15 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   are brick, boarded or rendered under tile or slate, with framed, barred windows on a concrete
   footing; hangars and warehouses are sheet steel; the terminal and control tower are concrete and
   glass; the airfield fire station is red brick with a row of appliance doors.
+- **Customize menu** (`src/game/customize.c`, F3): each vehicle type has a setup of tuning values,
+  part choices and paint. For a car the setup becomes a tuned copy of its `VehicleDef`, and the
+  player's car points at it (`car_build_def` in `src/sim/car_build.c`). Most values (brakes, power,
+  springs, damping, ride height, steering, tank, drag, tyre grip, glass tint) are read from the
+  definition every substep or frame, so they change at once. Torque split, mass and the
+  mirror/spoiler nodes are fixed when the car is built, so a change to those rebuilds the car in
+  place with its speed, paint and fuel. The aircraft have multipliers in their `Airframe`
+  (`thrustK`, `brakeK`, `tankK`, `authK`, `yawK`) and a `look` with body and accent colours,
+  scheme and winglets for the renderer. Setups save as plain text, `configs/<vehicle>_<name>.cfg`.
 - **Vehicle paint** (`src/gfx/shaders/objects.c`): vehicles and airliners are shaded per pixel. Each vertex
   carries a normal and a material: clear-coated paint, flame livery, chrome, glass, satin trim,
   rubber or brushed stainless. Diffuse light matches the world's baked lighting. On top come a

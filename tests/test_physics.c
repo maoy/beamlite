@@ -176,6 +176,26 @@ int main(int argc, char **argv) {
         if (!big) CHECK(W.tree[ti].broken && W.tree[ti].tilt > 0.7f && W.cars[0].pos.x > 20.0f && W.cars[0].damage < 15.0f, "a sapling should snap and let the truck through");
         else CHECK(!W.tree[ti].broken && W.cars[0].pos.x < 0.0f && W.cars[0].damage > 30.0f, "a mature trunk should stop the truck");
     }
+    {   // A tuned copy of the hatch (the customize menu's way): more power, raised, ballast, grippier tyres.
+        static VehicleDef T;
+        T = *vehicle_def(VEH_HATCH);
+        T.enginePower *= 1.5f; T.engineF *= 1.5f; T.suspRest += 0.06f; T.spawnH += 0.06f; T.mass += 300.0f; T.tyreGrip = 1.12f;
+        float t100[2], ride[2];
+        for (int k = 0; k < 2; k++) {
+            world_init(&W); W.ncars = 1;
+            const VehicleDef *D = k ? &T : vehicle_def(VEH_HATCH);
+            car_build_def(&W.cars[0], D, VEH_HATCH, v3(60, D->spawnH, -60), 3.14159f, v3(1, 0, 0));
+            run(2, idle);
+            ride[k] = lowest_node(&W.cars[0]);
+            if (k) check_parked("tuned hatch after settling");
+            float tt = 0;
+            for (int i = 0; i < 300; i++) { run(0.1f, gas); tt += 0.1f; if (kmh_of(&W.cars[0]) >= 100) break; }
+            t100[k] = tt;
+        }
+        printf("tuned hatch: 0-100 %.1f s (stock %.1f), ride %.3f m (stock %.3f)\n", t100[1], t100[0], ride[1], ride[0]);
+        CHECK(t100[1] < t100[0] - 0.8f, "50%% more power should get the hatch to 100 sooner: %.1f s vs %.1f s", t100[1], t100[0]);
+        CHECK(ride[1] > ride[0] + 0.03f, "a 6 cm lift should raise the hatch: %.3f vs %.3f m", ride[1], ride[0]);
+    }
     {   // The Sparrow hatchback: light, front-wheel drive, softer structure.
         const VehicleDef *hd = vehicle_def(VEH_HATCH);
         world_init(&W); W.ncars = 1;

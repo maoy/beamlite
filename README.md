@@ -38,6 +38,7 @@ xcode-select --install        # once, if you don't have the command line tools
 | J | traffic on / off |
 | L | lighting: dusk / day |
 | F2 | sun shadows + ambient occlusion on / off |
+| F3 | customize menu: parts, tuning, paint and saved setups for the car you're in, the airliner or the helicopter |
 | O | weather: dry / wet / rain / snow |
 | Q | recover (fresh car, upright, in place) |
 | R | reset to start |
@@ -225,6 +226,26 @@ collect it. The count shows at the top of the screen.
   the south. Far out, the hills are wooded with oaks and pines, and winding roads lead to
   villages with tiled roofs. That outlying scenery (woods, villages, roads) is for the view: it is
   not solid.
+
+**Customize menu (F3).** A panel on the left for whatever you're driving or flying, used with the
+mouse. Each vehicle type keeps its own setup.
+- **Parts**: a searchable tree of parts, each picked from a dropdown. For cars: engine tune, fuel
+  tank, brakes, suspension, tyres, wheels, door mirrors, roof spoiler and glass tint (the eye
+  hides mirrors and spoiler). For the airliner: turbofans, tanks, winglets and paint scheme. For
+  the helicopter: turboshaft and tanks.
+- **Tuning**: sliders with a value box, step arrows and a reset arrow, grouped like the real
+  thing. Cars get brake force, power, front/rear torque split, spring rate, damping, ride height,
+  steering lock, rear steer, tank size, ballast and aero drag. The aircraft get thrust or rotor
+  power, tank size, wheel brakes, stick authority and the helicopter's tail rotor.
+- **Color**: swatches and red/green/blue sliders. The aircraft have a body and an accent colour.
+- **Save & Load**: name a setup, save it, load or delete it later. Setups are kept in `configs/`
+  next to the game.
+- **Debug**: repair in place, fill the tanks, beam view, reset everything to stock.
+
+With **Live updates** on, changes take effect as you make them; turn it off and press **Apply**.
+The curved arrow at the bottom throws away changes not yet applied. A change a car can only take
+when it is built (torque split, ballast, mirrors, spoiler) rebuilds it where it stands, keeping its
+speed, paint and fuel; that also repairs it.
 
 ## Development
 

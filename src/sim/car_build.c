@@ -76,8 +76,9 @@ static void add_light(Car *c, int q0, int q1, int q2, int q3, float t, float u0,
 
 void car_build(Car *c, V3 pos, float yaw, V3 color) { car_build_vehicle(c, VEH_PICKUP, pos, yaw, color); }
 
-void car_build_vehicle(Car *c, int type, V3 pos, float yaw, V3 color) {
-    const VehicleDef *D = vehicle_def(type);
+void car_build_vehicle(Car *c, int type, V3 pos, float yaw, V3 color) { car_build_def(c, vehicle_def(type), type, pos, yaw, color); }
+
+void car_build_def(Car *c, const VehicleDef *D, int type, V3 pos, float yaw, V3 color) {
     const Station *ST = D->st;
     const int nr = D->nr;
     memset(c, 0, sizeof *c);

@@ -115,8 +115,19 @@ void draw_airframe(const Airframe *A, int beamView, V3 eye) {
     // The airliners are all white: a warm pale belly, white wings, tail and engines, dark glass.
     int heli = A->kind == AC_HELI;
     Color liv = heli ? LIVERY[A->seed % 6] : (Color){240, 241, 244, 255};
-    const Color pal[7] = {{236, 237, 240, 255}, heli ? (Color){196, 198, 202, 255} : (Color){236, 214, 200, 255}, liv, {44, 56, 72, 255},
-                          heli ? (Color){205, 207, 212, 255} : (Color){234, 235, 238, 255}, heli ? (Color){176, 178, 184, 255} : (Color){236, 237, 240, 255}, {36, 36, 40, 255}};
+    Color pal[7] = {{236, 237, 240, 255}, heli ? (Color){196, 198, 202, 255} : (Color){236, 214, 200, 255}, liv, {44, 56, 72, 255},
+                    heli ? (Color){205, 207, 212, 255} : (Color){234, 235, 238, 255}, heli ? (Color){176, 178, 184, 255} : (Color){236, 237, 240, 255}, {36, 36, 40, 255}};
+    Color accent = liv;
+    if (A->look.set) {                                  // the customize menu's colours
+        Color b = {(unsigned char)(A->look.body.x * 255), (unsigned char)(A->look.body.y * 255), (unsigned char)(A->look.body.z * 255), 255};
+        accent = (Color){(unsigned char)(A->look.accent.x * 255), (unsigned char)(A->look.accent.y * 255), (unsigned char)(A->look.accent.z * 255), 255};
+        if (heli) { pal[2] = b; pal[0] = accent; }
+        else {
+            pal[0] = pal[4] = pal[5] = b;
+            pal[1] = (Color){(unsigned char)(b.r * 0.93f + 8), (unsigned char)(b.g * 0.88f), (unsigned char)(b.b * 0.84f), 255};   // a warmer belly
+            pal[2] = A->look.scheme ? accent : b;       // the fin
+        }
+    }
     // Blob shadow of the belly, wings and stabilisers (only without real shadows).
     rlDrawRenderBatchActive();
     rlDisableDepthMask();
@@ -163,6 +174,16 @@ void draw_airframe(const Airframe *A, int beamView, V3 eye) {
         if (A->paint[i] == 2) DrawTriangle3D(RV(p[0]), RV(p[2]), RV(p[1]), shade_paint(pal[2], vscale(nrm, -1), p[0], eye, 0.6f));
     }
     if (A->kind == AC_HELI) { draw_heli_parts(A, eye); return; }
+    // A cheatline in the accent colour under the windows (customize menu: "Cheatline" scheme).
+    if (A->look.set && A->look.scheme == 1)
+        for (int side = 0; side < 2; side++) {
+            int cl = side ? 6 : 9, ch = side ? 5 : 0;
+            for (int i = 1; i < 14; i++) {
+                const int *r0 = A->ring[i], *r1 = A->ring[i + 1];
+                if (af_split(c, r0[cl], r1[cl]) || af_split(c, r0[ch], r1[ch]) || af_split(c, r0[cl], r0[ch])) continue;
+                skin_quad(A, r0, r1, cl, ch, 0.0f, 1.0f, 0.62f, 0.86f, accent, eye);
+            }
+        }
     // Cabin windows, three to a frame bay, and a door at each end of the cabin, on both sides.
     Color win = {34, 38, 48, 255}, edge = {120, 122, 128, 255};
     for (int side = 0; side < 2; side++) {
@@ -186,7 +207,7 @@ void draw_airframe(const Airframe *A, int beamView, V3 eye) {
         }
     }
     // Winglets: swept back and turned up at each wingtip.
-    for (int sd = 0; sd < 2; sd++) {
+    for (int sd = 0; sd < 2 && !A->look.noWinglets; sd++) {
         int le = A->wing[sd][3][0], te = A->wing[sd][3][2];
         if (af_split(c, le, te)) continue;
         V3 a = c->n[le].p, b = c->n[te].p, out = vscale(A->right, sd ? -1.0f : 1.0f);

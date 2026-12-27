@@ -104,6 +104,7 @@ void airframe_aero(Airframe *A, float h) {
         if (!A->onGround && fabsf(A->pitch) < 0.05f && V > 40.0f) A->trim = clampf(A->trim - rate * 1.6f * h, -0.7f, 0.7f);
         if (A->onGround) A->trim *= 1.0f - 0.5f * h;
     }
+    auth = fminf(auth * A->authK, 1.5f);
     if (A->wrecked) auth = 0;
     float te = clampf(A->pitch * auth + A->trim, -1, 1), ta = clampf(A->roll * auth, -1, 1), tr = clampf(A->yaw * auth + A->roll * auth * 0.25f, -1, 1);
     // Fly-by-wire wing leveller: with the roll keys released, ease the bank back toward level.
@@ -140,11 +141,11 @@ void airframe_aero(Airframe *A, float h) {
     }
     // Engines: they burn fuel while they run (idling sips a fifth of full power's rate), and flame out without it.
     int running = !A->wrecked && A->fuel > 0.0f && (A->pilot || A->thr > 0.02f);
-    if (running) A->fuel = fmaxf(0.0f, A->fuel - (0.2f + 0.8f * A->thr) * h / AF_TANK_SECS);
+    if (running) A->fuel = fmaxf(0.0f, A->fuel - (0.2f + 0.8f * A->thr) * h / (AF_TANK_SECS * A->tankK));
     float lapse = clampf(1.0f - V / 300.0f, 0.15f, 1.0f) * (A->fuel > 0.0f ? 1.0f : 0.0f);
     for (int sd = 0; sd < 2; sd++) {
         V3 dir = vnorm(vsub(af_centre(c, A->eng[sd][0], AF_EN), af_centre(c, A->eng[sd][1], AF_EN)));
-        V3 f = vscale(dir, A->wrecked ? 0.0f : (0.03f + 0.97f * A->thr) * ENGINE_THRUST * lapse / (2.0f * AF_EN));
+        V3 f = vscale(dir, A->wrecked ? 0.0f : (0.03f + 0.97f * A->thr) * ENGINE_THRUST * A->thrustK * lapse / (2.0f * AF_EN));
         for (int e = 0; e < 2; e++) for (int k = 0; k < AF_EN; k++) add_force(&c->n[A->eng[sd][e][k]], f);
     }
     // Drag: skin friction on everything (more with flaps down), and the fuselage's resistance to going sideways.
@@ -184,7 +185,7 @@ static void airframe_wheels(Airframe *A) {
         roll = vnorm(vsub(roll, vscale(n, vdot(roll, n))));
         V3 lat = vcross(n, roll);
         float vl = vdot(N->v, lat), vr = vdot(N->v, roll);
-        float ml = 0.9f * dv, mr = (0.012f + (g ? 0.55f * A->brake : 0.0f)) * dv;
+        float ml = 0.9f * dv, mr = (0.012f + (g ? 0.55f * A->brake * A->brakeK : 0.0f)) * dv;
         N->v = vsub(N->v, vscale(lat, clampf(vl, -ml, ml)));
         N->v = vsub(N->v, vscale(roll, clampf(vr, -mr, mr)));
     }
@@ -219,6 +220,7 @@ void airframe_build(Airframe *A, V3 nose, V3 tail, unsigned seed) {
     memset(ADJ, 0, sizeof ADJ);
     c->active = 1; c->grip = 1.0f;
     A->fuel = 1.0f;
+    A->thrustK = A->brakeK = A->tankK = A->authK = A->yawK = 1.0f;
     A->seed = seed;
     V3 up = v3(0, 1, 0), right = v3(tail.z, 0, -tail.x);
     // Heights below are a 36 m narrow-body's; the whole airframe sits AF_DROP lower on short gear.

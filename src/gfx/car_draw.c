@@ -219,7 +219,7 @@ static void edge_flush(void) {
 
 void draw_car(const Car *c, int beamView, V3 eye, int interior) {
     Color body = {(unsigned char)(c->color.x * 255), (unsigned char)(c->color.y * 255), (unsigned char)(c->color.z * 255), 255};
-    Color glass = {34, 46, 60, 255}, under = {35, 35, 38, 255}, tonneau = {52, 54, 58, 255}, trim = {30, 31, 33, 255};
+    Color glass = c->def && c->def->glassTint ? (c->def->glassTint == 1 ? (Color){22, 28, 36, 255} : (Color){8, 9, 12, 255}) : (Color){34, 46, 60, 255}, under = {35, 35, 38, 255}, tonneau = {52, 54, 58, 255}, trim = {30, 31, 33, 255};
     int police = c->type == VEH_POLICE;
     const Color PWHITE = {232, 234, 236, 255};
     float pdx0 = police ? c->def->st[13].x - 0.01f : 0, pdx1 = police ? c->def->st[8].x + 0.01f : 0;   // black and white: the doors and the roof over them

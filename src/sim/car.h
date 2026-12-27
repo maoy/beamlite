@@ -83,6 +83,8 @@ typedef struct {
     int wheelStyle;                         // 0 flat aero covers, 1 dark multi-spoke alloys
     int mirrorRing, spoilerRing;            // ring for door mirrors / roof spoiler (-1 = none)
     V3 paint;
+    float tyreGrip;                         // tyre grip multiplier (1 stock; the customize menu's tyres)
+    int glassTint;                          // 0 stock, 1 light, 2 dark (drawn)
 } VehicleDef;
 
 typedef struct {

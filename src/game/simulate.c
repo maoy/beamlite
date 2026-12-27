@@ -18,6 +18,7 @@
 #include "game/dev_hooks.h"
 #include "game/game.h"
 #include "game/police.h"
+#include "game/customize.h"
 #include "game/rescue.h"
 #include "game/sound.h"
 #include "maps/stations.h"
@@ -110,7 +111,7 @@ static int truck_refuel(Game *g) {
     if (pc->ctl.throttle != 0.0f) pumping = 0;
     if (!pumping) {
         snprintf(fuelPrompt, sizeof fuelPrompt, "[E]  REFUEL %s   %.0f%%", what, 100 * best->fuel);
-        if (IsKeyPressed(KEY_E) && !pickerOpen) pumping = 1;
+        if (IsKeyPressed(KEY_E) && !pickerOpen && !customOpen) pumping = 1;
         return 1;
     }
     if (!g->paused) best->fuel = fminf(1.0f, best->fuel + g->dt * (g->slowmo ? 0.2f : 1.0f) * (best->kind == AC_HELI ? 0.12f : 0.06f));
@@ -152,7 +153,7 @@ static void fuel_stop(Game *g) {
     if (!atPump || pc->fuel >= 0.999f) return;
     if (!filling) {
         snprintf(fuelPrompt, sizeof fuelPrompt, ev ? "[E]  CHARGE   %.0f%%" : "[E]  FILL UP   %.0f%%", 100 * pc->fuel);
-        if (IsKeyPressed(KEY_E) && !pickerOpen) filling = 1;
+        if (IsKeyPressed(KEY_E) && !pickerOpen && !customOpen) filling = 1;
         return;
     }
     if (!g->paused) pc->fuel = fminf(1.0f, pc->fuel + g->dt * (g->slowmo ? 0.2f : 1.0f) * (ev ? 0.10f : 0.14f));
@@ -175,7 +176,7 @@ static void duck_hunt(Game *g) {
     } else di = duck_near(&g->world, you);
     if (di >= 0 && !player.duckInReach) { V3 q = duck_pos(&g->world, &g->world.duck[di], 0); audio_play(SND_QUACK, 0.45f, q.x, q.y, q.z); }   // it greets you
     player.duckInReach = di >= 0;
-    if (di >= 0 && IsKeyPressed(KEY_Y) && !pickerOpen) {
+    if (di >= 0 && IsKeyPressed(KEY_Y) && !pickerOpen && !customOpen) {
         audio_play_ui(SND_QUACK, 0.9f);
         g->world.duck[di].found = 1;
         player.duckFound[di] = 1;

@@ -57,6 +57,8 @@ static inline V3 car_local_to_world(const Car *c, V3 l) {
 
 const VehicleDef *vehicle_def(int type);
 void car_build_vehicle(Car *c, int type, V3 pos, float yaw, V3 color);
+// The same from a definition of your own (the customize menu's tuned copy; it must outlive the car).
+void car_build_def(Car *c, const VehicleDef *D, int type, V3 pos, float yaw, V3 color);
 void car_build(Car *c, V3 pos, float yaw, V3 color);       // the pickup
 void car_update_frame(Car *c);
 void car_update_damage(Car *c);

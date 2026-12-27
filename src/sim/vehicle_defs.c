@@ -318,6 +318,7 @@ const VehicleDef *vehicle_def(int type) {
         define_pickup(&DEFS[VEH_PICKUP]); define_hatch(&DEFS[VEH_HATCH]); define_semi(&DEFS[VEH_SEMI]); define_police(&DEFS[VEH_POLICE]);
         define_fueltruck(&DEFS[VEH_FUELTRUCK]); define_ambulance(&DEFS[VEH_AMBULANCE]);
         DEFS[VEH_PICKUP].axleR2 = DEFS[VEH_HATCH].axleR2 = DEFS[VEH_POLICE].axleR2 = DEFS[VEH_FUELTRUCK].axleR2 = DEFS[VEH_AMBULANCE].axleR2 = -1;
+        for (int i = 0; i < VEH_COUNT; i++) DEFS[i].tyreGrip = 1.0f;
         defsReady = 1;
     }
     return &DEFS[type < 0 || type >= VEH_COUNT ? 0 : type];

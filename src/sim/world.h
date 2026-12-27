@@ -136,6 +136,9 @@ typedef struct {
     float hitSpeed;             // fastest head-on closing speed of its nose against a car or another aircraft since the last check
     int blown, blastNew;        // blew up; blastNew until the renderer has made the fireball
     V3 blastP;                  // where
+    // ---- the customize menu's tuning (1 = stock; set to 1 when built) and its look (drawn)
+    float thrustK, brakeK, tankK, authK, yawK;  // engine thrust / rotor power, wheel brakes, tank size, stick authority, tail rotor
+    struct { int set, scheme, noWinglets; V3 body, accent; } look;   // set: use these colours instead of the stock paint
 } Airframe;
 int airframe_damaged_beams(const Airframe *A);
 void airframe_update_frame(Airframe *A);

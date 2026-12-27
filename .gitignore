@@ -14,3 +14,6 @@
 
 # Makefile and check outputs
 /build/
+
+# Saved vehicle setups (customize menu)
+/configs/
