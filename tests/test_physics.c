@@ -398,6 +398,7 @@ int main(int argc, char **argv) {
         A->pilot = 1; A->thr = 0.15f; A->flaps = 1;
         V3 f = A->fwd;
         for (int i = 0; i < A->c.nn; i++) { A->c.n[i].p.y += 1.5f; A->c.n[i].v = vadd(vscale(f, 69.5f), v3(0, -2.0f, 0)); }
+        A->velLag = vadd(vscale(f, 69.5f), v3(0, -2.0f, 0)); A->lagT = 1;      // flying in, not dropped from rest
         float sinkMax = 0;
         for (int t = 0; t < (int)(8 * SIM_HZ); t++) {
             A->pitch = fminf(fmaxf((0.10f - asinf(A->fwd.y)) * 6.0f, -1), 1); A->brake = t > SIM_HZ * 3 ? 1 : 0;
@@ -405,15 +406,41 @@ int main(int argc, char **argv) {
             if (!A->onGround) sinkMax = fmaxf(sinkMax, -A->vel.y);
         }
         printf("airliner landing at 135 kt, sinking up to %.1f m/s: blew up %d, wrecked %d, bent beams %d, %.0f kt now\n", sinkMax, A->blown, A->wrecked, airframe_damaged_beams(A), A->airspeed * 1.944f);
-        CHECK(!A->blown && !A->wrecked, "a firm landing at 135 kt is not a crash");
+        CHECK(!A->blown && !A->wrecked && !A->brokenUp, "a firm landing at 135 kt is not a crash");
         // A belly flop at 135 kt: dropped flat from 2 m, sinking 9 m/s. It breaks up; it does not go up.
         world_init(&W); W.ncars = 0;
         A = &W.air[W.flyable]; A->pilot = 1; A->thr = 0;
         f = A->fwd;
         for (int i = 0; i < A->c.nn; i++) { A->c.n[i].p.y += 2.0f; A->c.n[i].v = vadd(vscale(f, 69.5f), v3(0, -9.0f, 0)); }
+        A->velLag = vadd(vscale(f, 69.5f), v3(0, -9.0f, 0)); A->lagT = 1;
         for (int t = 0; t < (int)(5 * SIM_HZ); t++) { A->pitch = 0; world_substep(&W, H); }
-        printf("airliner belly flop at 135 kt, 9 m/s down: blew up %d, wrecked %d, damaged beams %d\n", A->blown, A->wrecked, airframe_damaged_beams(A));
+        printf("airliner belly flop at 135 kt, 9 m/s down: blew up %d, wrecked %d, broke up %d into %d pieces, damaged beams %d\n", A->blown, A->wrecked, A->brokenUp, airframe_pieces(A), airframe_damaged_beams(A));
         CHECK(!A->blown && airframe_damaged_beams(A) > 0, "a belly flop should break it, not blow it up");
+        CHECK(A->brokenUp && airframe_pieces(A) >= 3 && airframe_pieces(A) <= 4, "a belly flop should break the hull into three or four pieces");
+        {   // Diving past 280 kt from high up (level flight tops out near 260): it comes apart in the air, in four pieces.
+            world_init(&W); W.ncars = 0;
+            A = &W.air[W.flyable]; A->pilot = 1; A->thr = 1;
+            // Pitched 40 degrees nose down about its centre, doing 230 kt along the nose.
+            float ca = cosf(-0.7f), sa = sinf(-0.7f);
+            V3 f0 = A->fwd, o = A->pos, d = vadd(vscale(f0, ca), vscale(v3(0, 1, 0), sa));
+            for (int i = 0; i < A->c.nn; i++) {
+                V3 r = vsub(A->c.n[i].p, o);
+                float along = vdot(r, f0), upr = r.y;
+                V3 side = vsub(r, vadd(vscale(f0, along), v3(0, upr, 0)));
+                V3 rr = vadd(side, vadd(vscale(f0, along * ca - upr * sa), v3(0, along * sa + upr * ca, 0)));
+                A->c.n[i].p = vadd(vadd(o, rr), v3(0, 2500.0f, 0)); A->c.n[i].v = vscale(d, 118.0f);
+            }
+            A->velLag = vscale(d, 118.0f); A->lagT = 1;
+            float when = -1, vmax2 = 0, upNow = 0, vAt = 0;
+            for (int t = 0; t < (int)(12 * SIM_HZ) && !A->c.exploded; t++) {
+                A->pitch = fminf(fmaxf((-0.7f - asinf(A->fwd.y)) * 2.0f, -1), 1);
+                world_substep(&W, H);
+                vmax2 = fmaxf(vmax2, A->airspeed);
+                if (A->brokenUp && when < 0) { when = t / (float)SIM_HZ; upNow = A->agl; vAt = A->airspeed; }
+            }
+            printf("airliner overspeed dive: broke up %d after %.1f s at %.0f kt, %.0f m up, top %.0f kt, %d pieces, exploded %d\n", A->brokenUp, when, vAt * 1.944f, upNow, vmax2 * 1.944f, airframe_pieces(A), A->c.exploded);
+            CHECK(A->brokenUp && vAt > AC_VNE && when > 1.0f && upNow > 500.0f && airframe_pieces(A) == 4 && !A->c.exploded, "past 280 kt in a dive the airliner should come apart in the air, in four pieces");
+        }
         // Rolling into a fuel truck parked across the runway at 130 kt and at 100 kt, and at 130 kt
         // into one parked under the wing.
         const float kt[3] = {130, 100, 130};

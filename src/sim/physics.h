@@ -29,7 +29,16 @@ void world_blast(World *w, V3 o, float R, float dv);
 #define AC_DIVE 0.17f                   // ... coming in steeper than this (sine of 10 degrees) ...
 #define AC_HEADON 0.7f                  // ... or with at least this share of the loss along the nose ...
 #define AC_HIT_CONTACT 12.0f            // ... or its nose meets a car or another aircraft this fast, head-on
+// Airliners: past AC_VNE in a dive, or a hard hit on the ground, it breaks up into three or four pieces
+// (nose, centre with the wings, tail, and sometimes a wing torn off at the root).
+#define AC_VNE 144.0f                   // 280 kt (level flight tops out near 260; a steep dive gets to 300): held past this
+                                        // for AC_VNE_TIME, the airframe comes apart in the air
+#define AC_VNE_TIME 1.0f
+#define AC_BREAK_SINK 4.0f              // a hit near the ground: downward speed stopped this fast (m/s lost over a tenth of a second; a firm landing is under 1.5, a belly flop 5.6) ...
+#define AC_BREAK_DV 12.0f               // ... or this much speed lost from any direction
 void airframe_check_blow(World *w, Airframe *A, float dt);
+void airframe_break_up(Airframe *A, int wing);  // wing: also tear a wing off (4 pieces)
+int airframe_pieces(const Airframe *A);         // pieces of 500 kg or more still holding together
 V3 duck_pos(const World *w, const Duck *d, float time);   // where to draw it now (rides a collapsing roof down, bobs afloat)
 // The unfound duck within reach of the player's vehicle (any node within DUCK_REACH m), else -1.
 // The player then presses Y to collect it.

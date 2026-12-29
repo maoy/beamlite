@@ -136,6 +136,10 @@ typedef struct {
     float hitSpeed;             // fastest head-on closing speed of its nose against a car or another aircraft since the last check
     int blown, blastNew;        // blew up; blastNew until the renderer has made the fireball
     V3 blastP;                  // where
+    // ---- breaking up (sim/blast.c): over AC_VNE for too long, or a hard hit on the ground
+    float overT;                // seconds over AC_VNE
+    float lagT;                 // seconds velLag has been trailing (since it was built)
+    int brokenUp;               // came apart into pieces
     // ---- the customize menu's tuning (1 = stock; set to 1 when built) and its look (drawn)
     float thrustK, brakeK, tankK, authK, yawK;  // engine thrust / rotor power, wheel brakes, tank size, stick authority, tail rotor
     struct { int set, scheme, noWinglets; V3 body, accent; } look;   // set: use these colours instead of the stock paint

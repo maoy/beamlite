@@ -153,6 +153,16 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   node near it, its own included, so it comes apart. The renderer adds a fireball carried on at a
   third of its speed, smoke, sparks, skin debris and, over the bay, a burst of spray. The pilot is
   thrown clear: on foot, to one side of the blast, and knocked down by it (`game/simulate.c`).
+  The airliner also breaks up into three or four pieces (`airframe_break_up` in `src/sim/blast.c`):
+  near the ground (under 8 m), when its downward speed is stopped by more than 4 m/s against its
+  velocity a tenth of a second earlier (a firm landing comes to under 1.5, a 9 m/s belly flop to 5.6)
+  or it loses more than 12 m/s from any direction; in the air, after a second over 280 kt; and
+  whenever it blows up. Every beam crossing a seam lets go: through the fuselage ahead of the wing
+  (between frames 4 and 5, or 5 and 6) and behind it (11 and 12, or 12 and 13), and, in the air or
+  on about half of ground hits, at one wing root (that wing with its engine and main gear). Which
+  seams is fixed by the airframe's seed. Lifting panels that bridge a seam are dropped, and the nose,
+  tail and torn wing get a twist apart about their seams so they come to rest at angles.
+  `airframe_pieces` counts what is left holding together.
 - **Rescues** (`src/game/rescue.c`): one casualty at a time, placed on clear dry ground near a
   traffic car that passes 35% damage, a filling station blast or an aircraft blast. In the
   ambulance, stopped within 9 m of them for 2 s, they are loaded. Their condition (100 to 0) loses

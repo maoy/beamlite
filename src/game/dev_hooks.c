@@ -58,6 +58,14 @@ void hooks_start(Game *g) {
         g->help = 0;
         if (fly) { player.flying = fly; Airframe *A = &g->world.air[fly == 1 ? g->world.flyable : g->world.heli]; A->pilot = 1; if (fly == 1) A->flaps = 0.5f; }
     }
+    if (hooks.prof && getenv("BEAMLITE_AIR_DROP") && player.flying == 1) {   // BEAMLITE_AIR_DROP=<m up>,<sink m/s>,<kt>: the airliner let go above the ground, moving
+        float up = 2, sink = 9, kt = 135;
+        sscanf(getenv("BEAMLITE_AIR_DROP"), "%f,%f,%f", &up, &sink, &kt);
+        Airframe *A = &g->world.air[g->world.flyable];
+        V3 v = vadd(vscale(A->fwd, kt / 1.944f), v3(0, -sink, 0));
+        for (int i = 0; i < A->c.nn; i++) { A->c.n[i].p.y += up; A->c.n[i].v = v; }
+        A->velLag = v; A->lagT = 1; A->thr = 0; A->asleep = 0;
+    }
     if (hooks.prof && getenv("BEAMLITE_WEATHER")) weather = atoi(getenv("BEAMLITE_WEATHER")) % WEATHER_COUNT;   // (also without BEAMLITE_MAP)
     if (hooks.prof && !getenv("BEAMLITE_PROF_VSYNC")) SetTargetFPS(0);
     if (hooks.prof && getenv("BEAMLITE_PROF_DAY")) set_env(1);

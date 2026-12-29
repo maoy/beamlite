@@ -152,6 +152,13 @@ clear and land on foot to one side of it, knocked flat. The wreck burns for over
 landing, a wingtip catching the ground or a car clipped by a wing only breaks the aircraft up, as
 does any hit below 120 kt; rolling down the runway or landing on the wheels is fine at any speed.
 
+The airliner's hull breaks into three or four pieces, the way real ones do, if you hit the ground hard
+(a belly flop, a landing far too steep, sliding into something) or dive past 280 kt (level flight
+tops out near 260) and hold it there for a second. It parts ahead of the wing and behind it, so the
+nose, the centre with the wings and the tail come to rest at angles to each other; past 280 kt in the
+air, and about half the time on the ground, a wing tears off at the root as well. Going up in a
+fireball breaks it up too.
+
 **Ambulance rescues.** A crash leaves someone hurt on the ground: a traffic car wrecked, a filling
 station blown up, an aircraft that went up. A panel at the top of the screen says how far away
 they are. In the ambulance, a red beacon and an on-screen marker show where. Stop beside them for
