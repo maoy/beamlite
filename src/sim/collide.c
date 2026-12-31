@@ -94,7 +94,8 @@ void collide_static(World *w, Car *c) {
                 contact_resolve(N, n, t->r - d, 0.3f);
                 TREE_LOCK();                                  // trees are shared between cars; collide_static can run on several threads
                 if (vn < 0) t->imp += N->m * -vn;
-                if (t->breakImp > 0 && t->imp > t->breakImp && !t->broken) break_tree(w, t, vin, n);
+                // A car torn in two on it wraps round it: the post or trunk holds.
+                if (t->breakImp > 0 && t->imp > t->breakImp && !t->broken && !c->split && !c->splitPending) break_tree(w, t, vin, n);
                 TREE_UNLOCK();
             }
         }

@@ -165,6 +165,16 @@ void rescue_frame(Game *g, float dt) {
             rescue_casualty(w, vadd(c->pos, vscale(c->right, 2.6f)), 0, g->playerAt);
         lastDmg[j] = d;
     }
+    // A car torn in two on a tree or a pole (120 km/h or more): whoever was in it is hurt, the
+    // player included (then an ambulance is sent, since they have no way to take themself).
+    static int lastSplit[MAX_CARS];
+    for (int j = 0; j < w->ncars; j++) {
+        const Car *c = &w->cars[j];
+        int sp = c->active && c->split;
+        if (sp && !lastSplit[j] && (j == 0 || traffic_is_ai(j)))
+            rescue_casualty(w, vadd(c->pos, vscale(c->right, 2.6f)), j == 0, g->playerAt);
+        lastSplit[j] = sp;
+    }
     if (dt <= 0) return;
     shift_frame(g, dt);
     if (!cas.on) return;
@@ -203,7 +213,7 @@ void rescue_frame(Game *g, float dt) {
         return;
     }
     // Aboard: they lose ground on the way, and every hard jolt hurts.
-    if (cas.air ? (!g->hel || g->hel->blown) : (pc->type != VEH_AMBULANCE || pc->exploded)) { lost(cas.air ? "THE PATIENT WAS LOST WITH THE HELICOPTER" : "THE PATIENT WAS LOST WITH THE AMBULANCE"); return; }
+    if (cas.air ? (!g->hel || g->hel->blown) : (pc->type != VEH_AMBULANCE || pc->exploded || pc->split)) { lost(cas.air ? "THE PATIENT WAS LOST WITH THE HELICOPTER" : "THE PATIENT WAS LOST WITH THE AMBULANCE"); return; }
     jolts(cas.air ? g->hel->vel : pc->vel, dt);
     cas.cond -= cas.rate * dt;
     if (cas.cond <= 0) { cas.cond = 0; lost("THE PATIENT DID NOT MAKE IT"); return; }

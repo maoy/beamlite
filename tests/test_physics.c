@@ -203,6 +203,7 @@ int main(int argc, char **argv) {
             printf("%s %s into a %s at %.0f km/h: split %d, %d pieces, damage %.0f%%, tree broken %d, exploded %d\n", vehicle_def(C[k].type)->name,
                    C[k].side ? "sideways" : "head-on", C[k].pole ? "lamp post" : "tree", C[k].kmh, c->split, pieces, c->damage, W.tree[ti].broken, c->exploded);
             CHECK(c->split == C[k].split && pieces == (C[k].split ? 2 : 1) && !c->exploded, "a car into a trunk or post at 120 km/h or more tears in two (and only then)");
+            if (C[k].split) CHECK(!W.tree[ti].broken, "a post or trunk a car tore in two on should still stand");
         }
     }
     {   // A tuned copy of the hatch (the customize menu's way): more power, raised, ballast, grippier tyres.

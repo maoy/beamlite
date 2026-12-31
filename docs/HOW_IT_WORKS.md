@@ -214,7 +214,8 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   collision pass is over): every beam across the gap between two body rings nearest where it struck
   lets go, kept to the middle 40% of its length so a head-on hit takes the nose and front wheels off
   the cabin, and the skin triangles across that gap are dropped so each half shows an open end. A
-  split car has no drive. A uniform 6 m grid makes the collision
+  split car has no drive, cannot snap the tree or post it hit (it wraps round it), and calls out a
+  casualty beside it (`rescue_frame`; for the player's own car with an AI ambulance sent). A uniform 6 m grid makes the collision
   checks cheap (about 70 buildings, about 1000 trees). Standing trees are baked into one mesh per
   50 m patch, which is rebuilt when a tree in it falls. The renderer bakes the buildings into one
   flat-shaded mesh, with windows, doors, shopfronts, gable roofs, chimneys and rooftop plant.

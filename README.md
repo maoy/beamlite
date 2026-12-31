@@ -188,7 +188,8 @@ and forest on the hills past ~100 m. Saplings and young trees snap when you hit 
 trunks stop you dead. Street lamps and traffic-signal posts are solid too: a slow car is stopped by one, a fast or heavy one
 shears it off, and it goes dark and falls where it was hit. Hit a tree or a post square on at 120 km/h
 or more in a car (not the semi or the fuel truck) and the car is torn in two where it struck: front and
-back, each with its own pair of wheels, and it won't drive again. Every building in the world can be knocked down: hard hits punch holes in
+back, each with its own pair of wheels, and it won't drive again. The post or trunk holds, and whoever
+was in the car is a casualty for the ambulance (if it was you, one is sent). Every building in the world can be knocked down: hard hits punch holes in
 the walls and throw out masonry, and once a building has taken enough it collapses into a rubble
 pile you can drive over. A fast car takes out a house, a semi gets through warehouses and
 apartment blocks, and the towers, hangars and terminal take several big hits (or the airliner).
