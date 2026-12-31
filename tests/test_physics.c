@@ -176,6 +176,35 @@ int main(int argc, char **argv) {
         if (!big) CHECK(W.tree[ti].broken && W.tree[ti].tilt > 0.7f && W.cars[0].pos.x > 20.0f && W.cars[0].damage < 15.0f, "a sapling should snap and let the truck through");
         else CHECK(!W.tree[ti].broken && W.cars[0].pos.x < 0.0f && W.cars[0].damage > 30.0f, "a mature trunk should stop the truck");
     }
+    {   // Into a trunk or a lamp post at 120 km/h or more a car is torn in two; at 100 km/h it is not.
+        // Head-on into a mature tree, and broadside (the car sliding sideways) into a lamp post.
+        const struct { int type, pole, side; float kmh; int split; } C[] = {
+            {VEH_HATCH, 0, 0, 125, 1}, {VEH_HATCH, 0, 0, 100, 0}, {VEH_PICKUP, 1, 1, 130, 1}, {VEH_POLICE, 1, 0, 140, 1}, {VEH_SEMI, 0, 0, 130, 0}};
+        for (int k = 0; k < (int)(sizeof C / sizeof C[0]); k++) {
+            world_init(&W); W.ncars = 1;
+            int ti = world_add_tree(&W, 0, -60, C[k].pole ? 9.0f : 14.0f, C[k].pole ? TREE_POLE : TREE_CONIFER);
+            world_build_grid(&W);
+            Car *c = &W.cars[0];
+            car_build_vehicle(c, C[k].type, C[k].side ? v3(-6, CAR_SPAWN_H + 0.3f, -60) : v3(-14, CAR_SPAWN_H + 0.3f, -60), C[k].side ? 3.14159f / 2 : 0, v3(0.6f, 0.1f, 0.1f));
+            for (int i = 0; i < c->nn; i++) c->n[i].v = v3(C[k].kmh / 3.6f, 0, 0);
+            run(3, idle);
+            // Pieces: nodes joined by unbroken beams, 100 kg or more.
+            static int up[MAX_NODES]; static float m[MAX_NODES];
+            for (int i = 0; i < c->nn; i++) { up[i] = i; m[i] = 0; }
+            for (int i = 0; i < c->nb; i++) {
+                if (c->b[i].broken) continue;
+                int a = c->b[i].a, b = c->b[i].b;
+                while (up[a] != a) a = up[a]; while (up[b] != b) b = up[b];
+                if (a != b) up[a] = b;
+            }
+            int pieces = 0;
+            for (int i = 0; i < c->nn; i++) { int r = i; while (up[r] != r) r = up[r]; m[r] += c->n[i].m; }
+            for (int i = 0; i < c->nn; i++) pieces += up[i] == i && m[i] >= 100.0f;
+            printf("%s %s into a %s at %.0f km/h: split %d, %d pieces, damage %.0f%%, tree broken %d, exploded %d\n", vehicle_def(C[k].type)->name,
+                   C[k].side ? "sideways" : "head-on", C[k].pole ? "lamp post" : "tree", C[k].kmh, c->split, pieces, c->damage, W.tree[ti].broken, c->exploded);
+            CHECK(c->split == C[k].split && pieces == (C[k].split ? 2 : 1) && !c->exploded, "a car into a trunk or post at 120 km/h or more tears in two (and only then)");
+        }
+    }
     {   // A tuned copy of the hatch (the customize menu's way): more power, raised, ballast, grippier tyres.
         static VehicleDef T;
         T = *vehicle_def(VEH_HATCH);

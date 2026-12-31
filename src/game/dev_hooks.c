@@ -217,9 +217,9 @@ static void print_state(const Game *g) {
     const Airframe *A = player.flying && g->ap ? g->ap : NULL;
     V3 at = A ? A->pos : player.onFoot ? player.walker.p : c->pos;
     printf("state frame=%d flying=%d foot=%d vehicle=%d x=%.1f z=%.1f hdg=%.0f kmh=%.0f paused=%d slow=%d cam=%d beam=%d help=%d fancy=%d "
-           "weather=%d light=%d traffic=%d cars=%d teleport=%d picker=%d muted=%d siren=%d throttle=%.2f flaps=%.2f rescue=%d cond=%.1f\n",
+           "weather=%d light=%d traffic=%d cars=%d teleport=%d picker=%d muted=%d siren=%d throttle=%.2f flaps=%.2f rescue=%d cond=%.1f split=%d\n",
            fr, player.flying, player.onFoot, c->type, at.x, at.z, atan2f(c->fwd.z, c->fwd.x) * 180.0f / PI, vlen(c->vel) * 3.6f, g->paused, g->slowmo, g->camMode, g->beamView, g->help, g->fancy,
-           weather, envIdx, player.trafficOn, g->world.ncars, teleOpen, pickerOpen, soundOff, c->siren, A ? A->thr : 0.0f, A ? A->flaps : 0.0f, rescue_state(), rescue_condition());
+           weather, envIdx, player.trafficOn, g->world.ncars, teleOpen, pickerOpen, soundOff, c->siren, A ? A->thr : 0.0f, A ? A->flaps : 0.0f, rescue_state(), rescue_condition(), c->split);
 }
 
 // BEAMLITE_CASUALTY=<right>,<ahead>[,<dispatch>]: 40 frames in, someone hurt that far to the right of and

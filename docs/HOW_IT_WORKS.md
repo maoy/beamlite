@@ -208,7 +208,13 @@ What the simulation, renderer and synthesiser do. For where the code lives, see
   renderer blanks the building's vertex range in the baked city mesh in place, sinks a copy of it
   into the dust, and scatters chunks that settle on the ground. A tree
   snaps once the impulse it takes in a short window passes a limit set by its trunk radius, then
-  falls like a toppling rod in the direction it was hit. A uniform 6 m grid makes the collision
+  falls like a toppling rod in the direction it was hit. A car (not the semi or the fuel truck)
+  whose own velocity is 120 km/h or more, at least 60% of it into the trunk, is torn in two
+  (`car_split` in `src/sim/car_state.c`, flagged in `collide_static` and done once that car's
+  collision pass is over): every beam across the gap between two body rings nearest where it struck
+  lets go, kept to the middle 40% of its length so a head-on hit takes the nose and front wheels off
+  the cabin, and the skin triangles across that gap are dropped so each half shows an open end. A
+  split car has no drive. A uniform 6 m grid makes the collision
   checks cheap (about 70 buildings, about 1000 trees). Standing trees are baked into one mesh per
   50 m patch, which is rebuilt when a tree in it falls. The renderer bakes the buildings into one
   flat-shaded mesh, with windows, doors, shopfronts, gable roofs, chimneys and rooftop plant.

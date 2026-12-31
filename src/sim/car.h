@@ -102,6 +102,8 @@ typedef struct {
     float damage;               // 0..100
     int brokenBeams;
     int exploded;
+    int split, splitPending;    // torn in two against a tree or pole (see car_split); about to be
+    float splitX;               // where it struck, car-local x
     int siren;                  // police: lights and siren running
     float fuel;                 // what is left in the tank (or battery), 0..1
     int active;

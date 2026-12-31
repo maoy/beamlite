@@ -71,6 +71,9 @@ void car_build_def(Car *c, const VehicleDef *D, int type, V3 pos, float yaw, V3 
 void car_build(Car *c, V3 pos, float yaw, V3 color);       // the pickup
 void car_update_frame(Car *c);
 void car_update_damage(Car *c);
+// A car (not a truck) that hits a tree or a pole at CAR_SPLIT_SPEED or more is torn in two there.
+#define CAR_SPLIT_SPEED 33.3f           // 120 km/h, its own speed into the trunk
+void car_split(Car *c);                 // tear it in two now, at splitX
 float car_engine_health(const Car *c);  // 1 = full power .. 0 = engine dead, from the car's damage
 float car_fuel_power(const Car *c);     // 1 with fuel in the tank, falling to 0 as the last of it splutters out
 void car_pop_tailgate(Car *c);

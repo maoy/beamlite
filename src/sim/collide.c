@@ -83,6 +83,14 @@ void collide_static(World *w, Car *c) {
                 V3 n = d > 1e-4f ? v3(dx / d, 0, dz / d) : v3(1, 0, 0);
                 V3 vin = N->v;
                 float vn = vdot(vin, n);
+                // Into the trunk at 120 km/h or more, more or less square on rather than a glance (the
+                // car's own velocity, not the node's, which rings after the first touch): it will be
+                // torn in two here, once this pass is done.
+                float carSp = vlen(c->vel);
+                if (c->def && !c->split && !c->splitPending && c->type != VEH_SEMI && c->type != VEH_FUELTRUCK && carSp >= CAR_SPLIT_SPEED && -vdot(c->vel, n) > 0.6f * carSp) {
+                    c->splitPending = 1;
+                    c->splitX = c->comLocal.x + vdot(vsub(p, c->pos), c->fwd);
+                }
                 contact_resolve(N, n, t->r - d, 0.3f);
                 TREE_LOCK();                                  // trees are shared between cars; collide_static can run on several threads
                 if (vn < 0) t->imp += N->m * -vn;

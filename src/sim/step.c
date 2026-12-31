@@ -36,6 +36,7 @@ static void car_integrate_pass(World *w, Car *c, float h) {
         water_node(N, h);
     }
     collide_static(w, c);
+    if (c->splitPending) car_split(c);
 }
 static void par_force(void *ctx, size_t k) { ParJob *j = ctx; car_force_pass(j->w, &j->w->cars[j->idx[k]], j->h); }
 static void par_integrate(void *ctx, size_t k) { ParJob *j = ctx; car_integrate_pass(j->w, &j->w->cars[j->idx[k]], j->h); }
