@@ -83,6 +83,44 @@ static Vector3 on_texels(const Env *e, float x, float z) {
     return (Vector3){(float)((n * ry.z - rx.z * m) / det), 0, (float)((rx.x * m - n * ry.x) / det)};
 }
 
+// The airport fire station has red doors 2 cm in front of pale trim. Bake both
+// layers in world coordinates like the city mesh and view them from a moving car.
+static int check_facade(void) {
+    Mesh mesh = {.vertexCount = 6, .triangleCount = 2};
+    mesh.vertices = MemAlloc(6 * sizeof(Vector3));
+    mesh.colors = MemAlloc(6 * sizeof(Color));
+    for (int i = 0; i < 6; i++) {
+        mesh.vertices[3*i] = -2006 + (i % 3 - 1) * (i < 3 ? 6.15f : 6.0f);
+        mesh.vertices[3*i + 1] = i % 3 == 1 ? 8 : 0;
+        mesh.vertices[3*i + 2] = i < 3 ? 229.97f : 229.95f;
+        ((Color *)mesh.colors)[i] = i < 3 ? WHITE : RED;
+    }
+    UploadMesh(&mesh, false);
+    Model door = LoadModelFromMesh(mesh);
+    door.materials[0].shader = post_city_shader();
+    RenderTexture2D rt = LoadRenderTexture(128, 128);
+    int bad = 0;
+    for (int i = 0; i < 12; i++) {
+        Camera3D cam = {{-2054 + i * 1.37f, 3.7f, 192.3f}, {-2006, 3, 230}, {0, 1, 0}, 60, CAMERA_PERSPECTIVE};
+        BeginTextureMode(rt);
+        ClearBackground(BLACK);
+        BeginMode3D(cam);
+        DrawModel(door, (Vector3){0}, 1, WHITE);
+        EndMode3D();
+        EndTextureMode();
+        Image im = LoadImageFromTexture(rt.texture);
+        for (int y = 62; y < 66; y++) for (int x = 62; x < 66; x++) {
+            Color c = GetImageColor(im, x, y);
+            bad += c.r < 180 || c.g > 80;
+        }
+        UnloadImage(im);
+    }
+    UnloadRenderTexture(rt);
+    UnloadModel(door);
+    printf("render airport door: %d incorrect pixels  %s\n", bad, bad ? "FAIL" : "ok");
+    return bad != 0;
+}
+
 int main(int argc, char **argv) {
     SetTraceLogLevel(LOG_WARNING);
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
@@ -108,7 +146,7 @@ int main(int argc, char **argv) {
     for (long i = 0; i < n; i++) { int v = a[i].g; if (v < lo) lo = v; if (v > hi) hi = v; }
     if (hi - lo < 60 || nflat < n / 2) { printf("render test: FAIL, not the expected picture (levels %d..%d, %ld flat pixels)\n", lo, hi, nflat); return 1; }
 
-    int bad = 0;
+    int bad = check_facade();
     for (int p = 0; p < (int)(sizeof PLACE / sizeof PLACE[0]); p++) {
         Image there = render(ENV, on_texels(ENV, PLACE[p].x, PLACE[p].z));
         if (argc > 1) ExportImage(there, TextFormat("%s/far%d.png", argv[1], p + 1));

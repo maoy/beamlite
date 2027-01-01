@@ -14,8 +14,8 @@ static const char *SKY_UNIFORMS[U_COUNT] = {"depthTex", "invRel", "VP", "camPos"
 
 static Shader shBillboard;
 static int locBbTime, locBbInt;
-static Shader shEmissive, shAtmos, shSSR, shComposite, shBright, shBlur, shFinal;
-static int locIntensity, locAtmos[U_COUNT], locSSR[U_COUNT], locWet, locRain, locRoads, locNRoads, locNHighway, locRefl;
+static Shader shEmissive, shCityLight, shAtmos, shSSR, shComposite, shBright, shBlur, shFinal;
+static int locIntensity, locCityIntensity, locAtmos[U_COUNT], locSSR[U_COUNT], locWet, locRain, locRoads, locNRoads, locNHighway, locRefl;
 static int locBrightTexel, locBrightThr, locBlurStep, locFinal[6];
 static RenderTexture2D scene, hdr, hdr2, refl[2], bl[3][2], aoRT[2];
 static Shader shMarkings;
@@ -98,6 +98,9 @@ void post_set_near(float n) {
 void post_init(void) {
     rlSetClipPlanes(NEAR_PLANE, FAR_PLANE);
     shEmissive = LoadShaderFromMemory(NULL, EMISSIVE_FS);
+    // DrawModel supplies separate view and projection matrices. Immediate lights only get mvp.
+    shCityLight = LoadShaderFromMemory(CITY_VS, EMISSIVE_FS);
+    locCityIntensity = GetShaderLocation(shCityLight, "intensity");
     shBillboard = LoadShaderFromMemory(NULL, BILLBOARD_FS);
     locBbTime = GetShaderLocation(shBillboard, "time");
     locBbInt = GetShaderLocation(shBillboard, "intensity");
@@ -208,8 +211,8 @@ void post_emissive_begin(float intensity) {
     SetShaderValue(shEmissive, locIntensity, &intensity, SHADER_UNIFORM_FLOAT);
 }
 void post_emissive_end(void) { EndShaderMode(); }
-Shader post_emissive_shader(void) { return shEmissive; }
-void post_set_emissive(float intensity) { SetShaderValue(shEmissive, locIntensity, &intensity, SHADER_UNIFORM_FLOAT); }
+Shader post_emissive_shader(void) { return shCityLight; }
+void post_set_emissive(float intensity) { SetShaderValue(shCityLight, locCityIntensity, &intensity, SHADER_UNIFORM_FLOAT); }
 Shader post_billboard_shader(void) { return shBillboard; }
 void post_set_billboards(float time, float intensity) {
     SetShaderValue(shBillboard, locBbTime, &time, SHADER_UNIFORM_FLOAT);
@@ -451,7 +454,7 @@ void post_present(const Env *e, float time, float wet, float rain) {
 
 void post_shutdown(void) {
     free_targets();
-    UnloadShader(shEmissive); UnloadShader(shBillboard); UnloadShader(shAtmos); UnloadShader(shSSR); UnloadShader(shComposite);
+    UnloadShader(shEmissive); UnloadShader(shCityLight); UnloadShader(shBillboard); UnloadShader(shAtmos); UnloadShader(shSSR); UnloadShader(shComposite);
     UnloadShader(shBright); UnloadShader(shBlur); UnloadShader(shFinal);
     UnloadShader(shPaint); UnloadShader(shDepth); UnloadShader(shAO); UnloadShader(shWater);
     if (shadowReady) UnloadRenderTexture(shadowRT);

@@ -9,13 +9,16 @@
 // along the wall comes from the object-space position and a normal rebuilt from its derivatives, so no
 // extra vertex data is needed and the pattern stays put on a building that is collapsing.
 // Styles 200 and up are plain materials instead (brick, boards, sheet steel, tiles, glass...): see material().
+// Transform to eye space before projecting. With a combined MVP kilometres from the
+// origin, clip z and w lose different low bits and trim can win the depth test over
+// a door just 2 cm in front of it. Glowing panes use this same transform.
 const char *CITY_VS =
     "#version 330\n"
     "in vec3 vertexPosition; in vec4 vertexColor;\n"
-    "uniform mat4 mvp; uniform mat4 matModel;\n"
+    "uniform mat4 matView, matProjection, matModel;\n"
     "out vec2 fragTexCoord; out vec4 fragColor; out vec3 objPos; out vec3 fragPos;\n"
     "void main() { fragTexCoord = vec2(0.0); fragColor = vertexColor; objPos = vertexPosition;\n"
-    "  fragPos = (matModel * vec4(vertexPosition, 1.0)).xyz; gl_Position = mvp * vec4(vertexPosition, 1.0); }\n";
+    "  fragPos = (matModel * vec4(vertexPosition, 1.0)).xyz; gl_Position = matProjection * (matView * vec4(fragPos, 1.0)); }\n";
 const char *CITY_FS = GLSL SKY_GLSL
     "in vec3 objPos; in vec3 fragPos;\n"
     "uniform float night;\n"

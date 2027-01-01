@@ -44,8 +44,8 @@ void wall_lamp(MeshB *m, const Building *B, int s, float u, float y) {
     // Lens on the underside.
     V3 l0 = v3(mn.x, mn.y - 0.01f, mn.z), l1 = v3(mx.x, mn.y - 0.01f, mn.z), l2 = v3(mx.x, mn.y - 0.01f, mx.z), l3 = v3(mn.x, mn.y - 0.01f, mx.z);
     mb_quad(&GLOW, l0, l1, l2, l3, LAMP, v3(0, 1e4f, 0)); 
-    // Wash down the wall.
-    V3 w0 = vadd(p, vscale(n, 0.05f));
+    // Keep the light wash in front of doors and trim. The fire station doors sit at 5 cm.
+    V3 w0 = vadd(p, vscale(n, 0.12f));
     V3 b0 = vadd(vadd(w0, vscale(a, -2.6f)), v3(0, -y, 0)), b1 = vadd(vadd(w0, vscale(a, 2.6f)), v3(0, -y, 0));
     V3 s0 = vadd(w0, vscale(a, -0.9f)), s1 = vadd(w0, vscale(a, 0.9f));
     Color hot = scale_col(LAMP, 0.55f), off = {0, 0, 0, 255};
